@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
   Alert,
   Platform,
+  Linking,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
@@ -50,7 +51,6 @@ export default function DashboardScreen({ navigation }) {
     fetchDeliveries();
   }, [fetchDeliveries]);
 
-  // Re-fetch when focusing screen
   useEffect(() => {
     const unsubscribe = navigation.addListener('focus', () => {
       fetchDeliveries(true);
@@ -60,17 +60,18 @@ export default function DashboardScreen({ navigation }) {
 
   // Metrics
   const totalCount = deliveries.length;
-  const forDeliveryCount = deliveries.filter(d => (d.status || '').toUpperCase() === 'FOR DELIVERY' || (d.status || '').toUpperCase() === 'ON ROUTE').length;
+  const forDeliveryCount = deliveries.filter(d => {
+    const st = (d.status || '').toUpperCase();
+    return st === 'FOR DELIVERY' || st === 'ON ROUTE';
+  }).length;
   const deliveredCount = deliveries.filter(d => (d.status || '').toUpperCase() === 'DELIVERED').length;
 
   // Filtered list
   const filteredDeliveries = deliveries.filter(item => {
-    // Filter tab
     const st = (item.status || 'PENDING').toUpperCase();
     if (activeFilter === 'FOR DELIVERY' && st !== 'FOR DELIVERY' && st !== 'ON ROUTE') return false;
     if (activeFilter === 'DELIVERED' && st !== 'DELIVERED') return false;
 
-    // Search query
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toUpperCase();
     const barcode = String(item.barcode || '').toUpperCase();
@@ -86,11 +87,13 @@ export default function DashboardScreen({ navigation }) {
       <View style={styles.card}>
         <View style={styles.cardHeader}>
           <View style={styles.cardHeaderLeft}>
-            <View style={styles.seqBadge}>
-              <Text style={styles.seqText}>{index + 1}</Text>
+            <View style={[styles.seqBadge, isCompleted && styles.seqBadgeCompleted]}>
+              <Text style={[styles.seqText, isCompleted && styles.seqTextCompleted]}>
+                #{index + 1}
+              </Text>
             </View>
             <View style={styles.barcodeChip}>
-              <Ionicons name="barcode-outline" size={15} color="#1e293b" />
+              <Ionicons name="barcode-outline" size={14} color="#334155" />
               <Text style={styles.barcodeText}>{item.barcode || 'N/A'}</Text>
             </View>
           </View>
@@ -101,6 +104,7 @@ export default function DashboardScreen({ navigation }) {
               isCompleted ? styles.statusDelivered : styles.statusOnRoute,
             ]}
           >
+            <View style={[styles.statusDot, isCompleted ? styles.statusDotDelivered : styles.statusDotOnRoute]} />
             <Text
               style={[
                 styles.statusText,
@@ -117,7 +121,7 @@ export default function DashboardScreen({ navigation }) {
 
         {/* Address */}
         <View style={styles.addressRow}>
-          <Ionicons name="location" size={16} color="#ef4444" style={styles.pinIcon} />
+          <Ionicons name="location" size={15} color="#ef4444" style={styles.pinIcon} />
           <Text style={styles.addressText} numberOfLines={2}>
             {item.full_address || item.address || 'Address unassigned'}
           </Text>
@@ -126,7 +130,7 @@ export default function DashboardScreen({ navigation }) {
         {/* Route & Note */}
         <View style={styles.metaRow}>
           <View style={styles.routePill}>
-            <Ionicons name="git-branch-outline" size={13} color="#1d4ed8" />
+            <Ionicons name="git-branch-outline" size={12} color="#1d4ed8" />
             <Text style={styles.routeText}>{item.route || 'Standard'}</Text>
           </View>
 
@@ -134,16 +138,28 @@ export default function DashboardScreen({ navigation }) {
             <Text style={styles.noteText} numberOfLines={1}>
               Note: {item.note}
             </Text>
-          ) : null}
+          ) : (
+            <Text style={styles.noteTextEmpty}>No special notes</Text>
+          )}
         </View>
 
-        {/* Action Bar */}
+        {/* Action Buttons */}
         <View style={styles.cardActions}>
+          {item.phone || item.contact_number ? (
+            <TouchableOpacity
+              style={styles.btnCall}
+              onPress={() => Linking.openURL(`tel:${item.phone || item.contact_number}`)}
+            >
+              <Ionicons name="call" size={13} color="#1d4ed8" />
+              <Text style={styles.btnCallText}>Call</Text>
+            </TouchableOpacity>
+          ) : null}
+
           <TouchableOpacity
             style={styles.btnSecondary}
             onPress={() => navigation.navigate('RouteMap', { highlightBarcode: item.barcode })}
           >
-            <Ionicons name="map-outline" size={15} color="#334155" />
+            <Ionicons name="map-outline" size={14} color="#334155" />
             <Text style={styles.btnSecondaryText}>View Map</Text>
           </TouchableOpacity>
 
@@ -153,7 +169,7 @@ export default function DashboardScreen({ navigation }) {
           >
             <Ionicons
               name={isCompleted ? 'eye-outline' : 'checkbox-outline'}
-              size={16}
+              size={15}
               color="#ffffff"
             />
             <Text style={styles.btnPrimaryText}>
@@ -169,35 +185,57 @@ export default function DashboardScreen({ navigation }) {
     <View style={styles.container}>
       {/* Top App Header */}
       <View style={styles.topHeader}>
-        <View>
-          <Text style={styles.headerGreeting}>Welcome, {user?.username || 'Rider'}</Text>
-          <Text style={styles.headerBusiness}>{user?.business_name || 'DM3 System'}</Text>
+        <View style={styles.headerLeft}>
+          <View style={styles.riderAvatar}>
+            <Text style={styles.riderAvatarText}>
+              {(user?.username || 'R').charAt(0).toUpperCase()}
+            </Text>
+            <View style={styles.onlineStatusDot} />
+          </View>
+          <View>
+            <Text style={styles.headerGreeting}>Hi, {user?.username || 'Rider'}</Text>
+            <View style={styles.businessTag}>
+              <Text style={styles.businessTagText}>{user?.business_name || 'DM3 System'}</Text>
+            </View>
+          </View>
         </View>
+
         <View style={styles.liveGpsBadge}>
-          <View style={styles.liveDot} />
-          <Text style={styles.liveGpsText}>Online</Text>
+          <View style={styles.livePulseDot} />
+          <Text style={styles.liveGpsText}>GPS Active</Text>
         </View>
       </View>
 
-      {/* Metrics Row */}
+      {/* Metrics Row (3 cards) */}
       <View style={styles.metricsContainer}>
         <View style={styles.metricCard}>
-          <Text style={styles.metricLabel}>Total Assigned</Text>
+          <View style={styles.metricIconWrapTotal}>
+            <Ionicons name="cube-outline" size={16} color="#475569" />
+          </View>
           <Text style={styles.metricNumber}>{totalCount}</Text>
+          <Text style={styles.metricLabel}>Total Assigned</Text>
         </View>
+
         <View style={[styles.metricCard, styles.metricCardActive]}>
-          <Text style={[styles.metricLabel, { color: '#1d4ed8' }]}>For Delivery</Text>
+          <View style={styles.metricIconWrapRoute}>
+            <Ionicons name="bicycle-outline" size={16} color="#1d4ed8" />
+          </View>
           <Text style={[styles.metricNumber, { color: '#1d4ed8' }]}>{forDeliveryCount}</Text>
+          <Text style={[styles.metricLabel, { color: '#1d4ed8' }]}>On Route</Text>
         </View>
+
         <View style={[styles.metricCard, styles.metricCardSuccess]}>
-          <Text style={[styles.metricLabel, { color: '#047857' }]}>Delivered</Text>
-          <Text style={[styles.metricNumber, { color: '#047857' }]}>{deliveredCount}</Text>
+          <View style={styles.metricIconWrapDone}>
+            <Ionicons name="checkmark-done-outline" size={16} color="#059669" />
+          </View>
+          <Text style={[styles.metricNumber, { color: '#059669' }]}>{deliveredCount}</Text>
+          <Text style={[styles.metricLabel, { color: '#059669' }]}>Delivered</Text>
         </View>
       </View>
 
       {/* Search Input */}
       <View style={styles.searchWrapper}>
-        <Ionicons name="search-outline" size={18} color="#94a3b8" style={styles.searchIcon} />
+        <Ionicons name="search-outline" size={17} color="#94a3b8" style={styles.searchIcon} />
         <TextInput
           style={styles.searchInput}
           placeholder="Search barcode, patient, address..."
@@ -207,23 +245,27 @@ export default function DashboardScreen({ navigation }) {
         />
         {searchQuery ? (
           <TouchableOpacity onPress={() => setSearchQuery('')}>
-            <Ionicons name="close-circle" size={18} color="#94a3b8" />
+            <Ionicons name="close-circle" size={17} color="#94a3b8" />
           </TouchableOpacity>
         ) : null}
       </View>
 
       {/* Filter Tabs */}
       <View style={styles.tabsRow}>
-        {['ALL', 'FOR DELIVERY', 'DELIVERED'].map(filter => {
-          const isActive = activeFilter === filter;
+        {[
+          { key: 'ALL', label: 'All Stops', count: totalCount },
+          { key: 'FOR DELIVERY', label: 'On Route', count: forDeliveryCount },
+          { key: 'DELIVERED', label: 'Delivered', count: deliveredCount },
+        ].map(tab => {
+          const isActive = activeFilter === tab.key;
           return (
             <TouchableOpacity
-              key={filter}
+              key={tab.key}
               style={[styles.tabBtn, isActive && styles.tabBtnActive]}
-              onPress={() => setActiveFilter(filter)}
+              onPress={() => setActiveFilter(tab.key)}
             >
               <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
-                {filter === 'ALL' ? 'All Stops' : filter === 'FOR DELIVERY' ? 'On Route' : 'Delivered'}
+                {tab.label} ({tab.count})
               </Text>
             </TouchableOpacity>
           );
@@ -234,7 +276,7 @@ export default function DashboardScreen({ navigation }) {
       {loading ? (
         <View style={styles.loaderCenter}>
           <ActivityIndicator size="large" color="#1f4bd8" />
-          <Text style={styles.loadingText}>Fetching deliveries...</Text>
+          <Text style={styles.loadingText}>Fetching delivery stops...</Text>
         </View>
       ) : (
         <FlatList
@@ -251,12 +293,14 @@ export default function DashboardScreen({ navigation }) {
           }
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
-              <Ionicons name="cube-outline" size={48} color="#cbd5e1" />
-              <Text style={styles.emptyTitle}>No deliveries found</Text>
+              <View style={styles.emptyIconCircle}>
+                <Ionicons name="cube-outline" size={36} color="#94a3b8" />
+              </View>
+              <Text style={styles.emptyTitle}>No Deliveries Found</Text>
               <Text style={styles.emptySubtitle}>
                 {searchQuery
-                  ? 'Try a different search query'
-                  : 'Pull down to refresh or scan a barcode to add to route.'}
+                  ? 'No results match your search query.'
+                  : 'Pull down to refresh or scan a delivery barcode to assign stops.'}
               </Text>
             </View>
           }
@@ -272,27 +316,64 @@ const styles = StyleSheet.create({
     backgroundColor: '#f8fafc',
   },
   topHeader: {
-    paddingHorizontal: 20,
+    paddingHorizontal: 18,
     paddingTop: 16,
-    paddingBottom: 14,
+    paddingBottom: 12,
     backgroundColor: '#ffffff',
     borderBottomWidth: 1,
-    borderBottomColor: '#e2e8f0',
+    borderBottomColor: '#f1f5f9',
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  riderAvatar: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#1f4bd8',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  riderAvatarText: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  onlineStatusDot: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#10b981',
+    borderWidth: 2,
+    borderColor: '#ffffff',
+  },
   headerGreeting: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '800',
     color: '#0f172a',
-    letterSpacing: -0.3,
+    letterSpacing: -0.2,
   },
-  headerBusiness: {
-    fontSize: 12.5,
-    color: '#64748b',
-    fontWeight: '600',
+  businessTag: {
+    backgroundColor: '#eff6ff',
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 4,
+    alignSelf: 'flex-start',
     marginTop: 2,
+  },
+  businessTagText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#1d4ed8',
   },
   liveGpsBadge: {
     flexDirection: 'row',
@@ -301,27 +382,27 @@ const styles = StyleSheet.create({
     backgroundColor: '#ecfdf5',
     borderWidth: 1,
     borderColor: '#a7f3d0',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
     borderRadius: 999,
   },
-  liveDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
+  livePulseDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
     backgroundColor: '#10b981',
   },
   liveGpsText: {
-    fontSize: 11.5,
-    fontWeight: '700',
+    fontSize: 11,
+    fontWeight: '750',
     color: '#065f46',
   },
   metricsContainer: {
     flexDirection: 'row',
-    gap: 10,
-    paddingHorizontal: 20,
-    paddingTop: 14,
-    paddingBottom: 10,
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 8,
   },
   metricCard: {
     flex: 1,
@@ -331,6 +412,11 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 10,
     alignItems: 'center',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.03,
+    shadowRadius: 3,
+    elevation: 1,
   },
   metricCardActive: {
     backgroundColor: '#eff6ff',
@@ -340,69 +426,96 @@ const styles = StyleSheet.create({
     backgroundColor: '#ecfdf5',
     borderColor: '#a7f3d0',
   },
-  metricLabel: {
-    fontSize: 11,
-    fontWeight: '650',
-    color: '#64748b',
-    textTransform: 'uppercase',
+  metricIconWrapTotal: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  metricIconWrapRoute: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#dbeafe',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  metricIconWrapDone: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#d1fae5',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
   },
   metricNumber: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '800',
     color: '#0f172a',
-    marginTop: 2,
+  },
+  metricLabel: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#64748b',
+    marginTop: 1,
   },
   searchWrapper: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#ffffff',
-    marginHorizontal: 20,
-    marginTop: 6,
-    marginBottom: 10,
+    marginHorizontal: 16,
+    marginTop: 4,
+    marginBottom: 8,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#cbd5e1',
+    borderColor: '#e2e8f0',
     paddingHorizontal: 12,
-    height: 42,
+    height: 40,
   },
   searchIcon: {
-    marginRight: 8,
+    marginRight: 6,
   },
   searchInput: {
     flex: 1,
-    fontSize: 13.5,
+    fontSize: 13,
     color: '#0f172a',
+    fontWeight: '600',
   },
   tabsRow: {
     flexDirection: 'row',
-    gap: 8,
-    paddingHorizontal: 20,
-    marginBottom: 10,
+    gap: 6,
+    paddingHorizontal: 16,
+    marginBottom: 8,
   },
   tabBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
     borderRadius: 999,
     backgroundColor: '#ffffff',
     borderWidth: 1,
-    borderColor: '#cbd5e1',
+    borderColor: '#e2e8f0',
   },
   tabBtnActive: {
     backgroundColor: '#1f4bd8',
     borderColor: '#1f4bd8',
   },
   tabText: {
-    fontSize: 12,
-    fontWeight: '650',
-    color: '#475569',
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#64748b',
   },
   tabTextActive: {
     color: '#ffffff',
   },
   listContent: {
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     paddingBottom: 24,
-    gap: 12,
+    gap: 10,
   },
   card: {
     backgroundColor: '#ffffff',
@@ -412,7 +525,7 @@ const styles = StyleSheet.create({
     padding: 14,
     shadowColor: '#0f172a',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
+    shadowOpacity: 0.04,
     shadowRadius: 6,
     elevation: 2,
   },
@@ -425,44 +538,63 @@ const styles = StyleSheet.create({
   cardHeaderLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
   seqBadge: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
     backgroundColor: '#eff6ff',
     borderWidth: 1,
     borderColor: '#bfdbfe',
-    alignItems: 'center',
-    justifyContent: 'center',
+  },
+  seqBadgeCompleted: {
+    backgroundColor: '#ecfdf5',
+    borderColor: '#a7f3d0',
   },
   seqText: {
-    fontSize: 11.5,
-    fontWeight: '750',
+    fontSize: 11,
+    fontWeight: '800',
     color: '#1f4bd8',
+  },
+  seqTextCompleted: {
+    color: '#059669',
   },
   barcodeChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#f1f5f9',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    backgroundColor: '#f8fafc',
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
     borderRadius: 6,
     borderWidth: 1,
     borderColor: '#e2e8f0',
   },
   barcodeText: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
-    fontWeight: '700',
+    fontWeight: '750',
     color: '#0f172a',
   },
   statusPill: {
-    paddingHorizontal: 9,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 999,
+  },
+  statusDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+  },
+  statusDotOnRoute: {
+    backgroundColor: '#2563eb',
+  },
+  statusDotDelivered: {
+    backgroundColor: '#10b981',
   },
   statusOnRoute: {
     backgroundColor: '#eff6ff',
@@ -475,8 +607,8 @@ const styles = StyleSheet.create({
     borderColor: '#a7f3d0',
   },
   statusText: {
-    fontSize: 11,
-    fontWeight: '750',
+    fontSize: 10.5,
+    fontWeight: '800',
     letterSpacing: 0.2,
   },
   statusOnRouteText: {
@@ -487,9 +619,9 @@ const styles = StyleSheet.create({
   },
   patientName: {
     fontSize: 15,
-    fontWeight: '750',
+    fontWeight: '800',
     color: '#0f172a',
-    marginBottom: 6,
+    marginBottom: 4,
   },
   addressRow: {
     flexDirection: 'row',
@@ -502,9 +634,9 @@ const styles = StyleSheet.create({
   },
   addressText: {
     flex: 1,
-    fontSize: 13,
+    fontSize: 12.5,
     color: '#475569',
-    lineHeight: 18,
+    lineHeight: 17,
   },
   metaRow: {
     flexDirection: 'row',
@@ -512,7 +644,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
+    borderTopColor: '#f8fafc',
     marginBottom: 10,
   },
   routePill: {
@@ -520,26 +652,46 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     backgroundColor: '#eff6ff',
-    paddingHorizontal: 8,
-    paddingVertical: 2.5,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
     borderRadius: 999,
   },
   routeText: {
-    fontSize: 11.5,
-    fontWeight: '700',
+    fontSize: 11,
+    fontWeight: '750',
     color: '#1d4ed8',
   },
   noteText: {
-    fontSize: 12,
+    fontSize: 11.5,
     color: '#64748b',
     flex: 1,
     textAlign: 'right',
-    marginLeft: 10,
+    marginLeft: 8,
+  },
+  noteTextEmpty: {
+    fontSize: 11,
+    color: '#94a3b8',
   },
   cardActions: {
     flexDirection: 'row',
     gap: 8,
-    marginTop: 2,
+  },
+  btnCall: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    height: 36,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    backgroundColor: '#eff6ff',
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
+  },
+  btnCallText: {
+    fontSize: 12,
+    fontWeight: '750',
+    color: '#1d4ed8',
   },
   btnSecondary: {
     flex: 1,
@@ -547,15 +699,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
-    height: 38,
+    height: 36,
     borderRadius: 8,
     backgroundColor: '#f8fafc',
     borderWidth: 1,
-    borderColor: '#cbd5e1',
+    borderColor: '#e2e8f0',
   },
   btnSecondaryText: {
-    fontSize: 12.5,
-    fontWeight: '650',
+    fontSize: 12,
+    fontWeight: '700',
     color: '#334155',
   },
   btnPrimary: {
@@ -564,7 +716,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
-    height: 38,
+    height: 36,
     borderRadius: 8,
     backgroundColor: '#1f4bd8',
   },
@@ -572,8 +724,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#059669',
   },
   btnPrimaryText: {
-    fontSize: 12.5,
-    fontWeight: '750',
+    fontSize: 12,
+    fontWeight: '800',
     color: '#ffffff',
   },
   loaderCenter: {
@@ -591,20 +743,28 @@ const styles = StyleSheet.create({
   emptyContainer: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 48,
-    paddingHorizontal: 24,
+    paddingVertical: 40,
+    paddingHorizontal: 20,
+  },
+  emptyIconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
   },
   emptyTitle: {
-    fontSize: 16,
-    fontWeight: '750',
+    fontSize: 15,
+    fontWeight: '800',
     color: '#0f172a',
-    marginTop: 12,
   },
   emptySubtitle: {
-    fontSize: 13,
+    fontSize: 12.5,
     color: '#94a3b8',
     textAlign: 'center',
     marginTop: 4,
-    lineHeight: 18,
+    lineHeight: 17,
   },
 });

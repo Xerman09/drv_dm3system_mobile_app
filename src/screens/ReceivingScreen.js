@@ -54,53 +54,97 @@ export default function ReceivingScreen({ navigation, route }) {
     fetchDetail();
   }, [barcode]);
 
+  // Web message listener for signature
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const handleSigWebMsg = (e) => {
+        try {
+          const msg = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+          if (msg && msg.type === 'SIG_CHANGE') {
+            setSigIsEmpty(msg.empty);
+            setSignatureDataUrl(msg.data);
+          }
+        } catch {}
+      };
+      window.addEventListener('message', handleSigWebMsg);
+      return () => window.removeEventListener('message', handleSigWebMsg);
+    }
+  }, []);
+
   // 1. Photo Capture with Camera
   async function handleTakeCamera() {
-    const { status } = await ImagePicker.requestCameraPermissionsAsync();
-    if (status !== 'granted') {
-      Alert.alert('Camera Permission', 'Please allow camera permission to take delivery photos.');
-      return;
-    }
+    try {
+      const { status } = await ImagePicker.requestCameraPermissionsAsync();
+      if (status !== 'granted') {
+        if (Platform.OS === 'web') {
+          return handlePickGallery();
+        }
+        Alert.alert('Camera Permission', 'Please allow camera permission to take delivery photos.');
+        return;
+      }
 
-    const result = await ImagePicker.launchCameraAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      quality: 0.7,
-      base64: true,
-    });
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        quality: 0.7,
+        base64: true,
+      });
 
-    if (!result.canceled && result.assets && result.assets[0]) {
-      setPhotoUri(result.assets[0].uri);
-      setPhotoBase64(result.assets[0].base64);
+      if (!result.canceled && result.assets && result.assets[0]) {
+        setPhotoUri(result.assets[0].uri);
+        setPhotoBase64(result.assets[0].base64);
+      }
+    } catch (err) {
+      if (Platform.OS === 'web') {
+        handlePickGallery();
+      } else {
+        Alert.alert('Camera Error', err.message || 'Could not open camera.');
+      }
     }
   }
 
   // 2. Photo Pick from Gallery
   async function handlePickGallery() {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      quality: 0.7,
-      base64: true,
-    });
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        quality: 0.7,
+        base64: true,
+      });
 
-    if (!result.canceled && result.assets && result.assets[0]) {
-      setPhotoUri(result.assets[0].uri);
-      setPhotoBase64(result.assets[0].base64);
+      if (!result.canceled && result.assets && result.assets[0]) {
+        setPhotoUri(result.assets[0].uri);
+        setPhotoBase64(result.assets[0].base64);
+      }
+    } catch (err) {
+      Alert.alert('Gallery Error', err.message || 'Could not pick image.');
     }
   }
 
   // Clear Signature Canvas
   function clearSignature() {
     if (sigWebViewRef.current) {
-      sigWebViewRef.current.injectJavaScript(`
-        if (window.sigPad) { window.sigPad.clear(); }
-        window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'SIG_CHANGE', empty: true, data: null }));
-        true;
-      `);
-      setSignatureDataUrl(null);
-      setSigIsEmpty(true);
+      try {
+        sigWebViewRef.current.injectJavaScript(`
+          if (window.sigPad) { window.sigPad.clear(); }
+          if (window.ReactNativeWebView) {
+            window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'SIG_CHANGE', empty: true, data: null }));
+          }
+          true;
+        `);
+      } catch {}
     }
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      try {
+        const frame = document.getElementById('signatureFrame');
+        if (frame && frame.contentWindow && frame.contentWindow.sigPad) {
+          frame.contentWindow.sigPad.clear();
+        }
+      } catch {}
+    }
+    setSignatureDataUrl(null);
+    setSigIsEmpty(true);
   }
 
   // Signature HTML5 Canvas in WebView
@@ -112,7 +156,7 @@ export default function ReceivingScreen({ navigation, route }) {
       <script src="https://cdn.jsdelivr.net/npm/signature_pad@4.1.7/dist/signature_pad.umd.min.js"></script>
       <style>
         body, html { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#ffffff; }
-        #canvas { width:100%; height:100%; touch-action:none; display:block; }
+        #canvas { width:100%; height:100%; touch-action:none; display:block; cursor: crosshair; }
       </style>
     </head>
     <body>
@@ -136,11 +180,16 @@ export default function ReceivingScreen({ navigation, route }) {
         window.sigPad.addEventListener('endStroke', () => {
           const isEmpty = window.sigPad.isEmpty();
           const dataUrl = isEmpty ? null : window.sigPad.toDataURL('image/png');
-          window.ReactNativeWebView.postMessage(JSON.stringify({
+          const payload = JSON.stringify({
             type: 'SIG_CHANGE',
             empty: isEmpty,
             data: dataUrl
-          }));
+          });
+          if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+            window.ReactNativeWebView.postMessage(payload);
+          } else if (window.parent) {
+            window.parent.postMessage(payload, '*');
+          }
         });
       </script>
     </body>
@@ -389,17 +438,32 @@ export default function ReceivingScreen({ navigation, route }) {
           </View>
 
           <View style={styles.sigWrap}>
-            <WebView
-              ref={sigWebViewRef}
-              originWhitelist={['*']}
-              source={{ html: signatureHtml }}
-              onMessage={handleSigWebViewMessage}
-              style={styles.sigWebView}
-              scrollEnabled={false}
-            />
+            {Platform.OS === 'web' ? (
+              <iframe
+                id="signatureFrame"
+                srcDoc={signatureHtml}
+                style={{ width: '100%', height: '100%', border: 'none' }}
+                title="Signature Pad"
+              />
+            ) : (
+              <WebView
+                ref={sigWebViewRef}
+                originWhitelist={['*']}
+                source={{ html: signatureHtml }}
+                onMessage={handleSigWebViewMessage}
+                style={styles.sigWebView}
+                scrollEnabled={false}
+              />
+            )}
             <View style={styles.sigBaseline}>
-              <Text style={styles.sigBaselineText}>Sign on screen above</Text>
-              <Ionicons name="pencil" size={12} color="#94a3b8" />
+              <Text style={styles.sigBaselineText}>
+                {signatureDataUrl ? 'Signature Recorded ✓' : 'Sign on screen above'}
+              </Text>
+              <Ionicons
+                name={signatureDataUrl ? 'checkmark-circle' : 'pencil'}
+                size={13}
+                color={signatureDataUrl ? '#059669' : '#94a3b8'}
+              />
             </View>
           </View>
         </View>

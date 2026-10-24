@@ -102,59 +102,25 @@ export default function ScanScreen({ navigation }) {
     processBarcode(code);
   }
 
-  if (!permission) {
-    return (
-      <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" color="#1f4bd8" />
-        <Text style={styles.infoText}>Requesting camera permission...</Text>
-      </View>
-    );
-  }
-
-  if (!permission.granted) {
-    return (
-      <View style={styles.centerContainer}>
-        <Ionicons name="camera-reverse-outline" size={54} color="#ef4444" />
-        <Text style={styles.permissionTitle}>Camera Access Required</Text>
-        <Text style={styles.permissionSub}>
-          DRV Delivery needs camera access to scan delivery barcodes and capture proof of delivery.
-        </Text>
-        <TouchableOpacity style={styles.grantBtn} onPress={requestPermission}>
-          <Text style={styles.grantBtnText}>Grant Camera Permission</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  }
+  const isWeb = Platform.OS === 'web';
 
   const laserTranslate = laserAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [0, 210],
+    outputRange: [0, 200],
   });
 
-  return (
-    <View style={styles.container}>
-      <CameraView
-        style={StyleSheet.absoluteFillObject}
-        enableTorch={torch}
-        barcodeScannerSettings={{
-          barcodeTypes: [
-            'code128',
-            'code39',
-            'ean13',
-            'ean8',
-            'upc_a',
-            'upc_e',
-            'qr',
-          ],
-        }}
-        onBarcodeScanned={scanned ? undefined : handleBarcodeScanned}
-      >
-        {/* Top Controls Overlay */}
-        <View style={styles.topBar}>
-          <View>
-            <Text style={styles.screenHeading}>Scan Delivery Barcode</Text>
-            <Text style={styles.screenSub}>Align barcode within the target box</Text>
-          </View>
+  // Render scanner viewport content
+  const renderScannerOverlay = () => (
+    <>
+      {/* Top Controls Overlay */}
+      <View style={styles.topBar}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.screenHeading}>Scan Delivery Barcode</Text>
+          <Text style={styles.screenSub}>
+            {isWeb ? 'Web preview mode: test camera or select sample' : 'Align barcode within target box'}
+          </Text>
+        </View>
+        {!isWeb && (
           <TouchableOpacity
             style={[styles.torchBtn, torch && styles.torchBtnActive]}
             onPress={() => setTorch(!torch)}
@@ -165,59 +131,110 @@ export default function ScanScreen({ navigation }) {
               color={torch ? '#1f4bd8' : '#ffffff'}
             />
           </TouchableOpacity>
-        </View>
-
-        {/* Viewfinder Target */}
-        <View style={styles.viewfinderCenter}>
-          <View style={styles.targetBox}>
-            {/* Viewfinder Corners */}
-            <View style={[styles.corner, styles.cornerTL]} />
-            <View style={[styles.corner, styles.cornerTR]} />
-            <View style={[styles.corner, styles.cornerBL]} />
-            <View style={[styles.corner, styles.cornerBR]} />
-
-            {/* Animated Laser Line */}
-            <Animated.View
-              style={[
-                styles.laserLine,
-                { transform: [{ translateY: laserTranslate }] },
-              ]}
-            />
-          </View>
-          <Text style={styles.scanHint}>Point camera at the barcode</Text>
-        </View>
-
-        {/* Bottom Bar Actions */}
-        <View style={styles.bottomBar}>
-          <TouchableOpacity
-            style={styles.manualBtn}
-            onPress={() => setManualModal(true)}
-          >
-            <Ionicons name="keypad-outline" size={18} color="#ffffff" />
-            <Text style={styles.manualBtnText}>Manual Entry</Text>
-          </TouchableOpacity>
-
-          {scanned && !scannedItem && (
-            <TouchableOpacity
-              style={styles.rescanBtn}
-              onPress={() => setScanned(false)}
-            >
-              <Ionicons name="refresh-outline" size={18} color="#1f4bd8" />
-              <Text style={styles.rescanBtnText}>Tap to Scan Again</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-
-        {/* Loading Indicator */}
-        {loading && (
-          <View style={styles.loadingOverlay}>
-            <View style={styles.loadingCard}>
-              <ActivityIndicator size="large" color="#1f4bd8" />
-              <Text style={styles.loadingCardText}>Looking up barcode...</Text>
-            </View>
-          </View>
         )}
-      </CameraView>
+      </View>
+
+      {/* Viewfinder Target */}
+      <View style={styles.viewfinderCenter}>
+        <View style={styles.targetBox}>
+          {/* Viewfinder Corners */}
+          <View style={[styles.corner, styles.cornerTL]} />
+          <View style={[styles.corner, styles.cornerTR]} />
+          <View style={[styles.corner, styles.cornerBL]} />
+          <View style={[styles.corner, styles.cornerBR]} />
+
+          {/* Animated Laser Line */}
+          <Animated.View
+            style={[
+              styles.laserLine,
+              { transform: [{ translateY: laserTranslate }] },
+            ]}
+          />
+        </View>
+        <Text style={styles.scanHint}>
+          {isWeb ? 'Web Simulator: Tap a sample or enter barcode' : 'Point camera at the barcode'}
+        </Text>
+
+        {/* Quick Sample Barcodes (especially handy for Web preview testing) */}
+        <View style={styles.quickSamplesWrap}>
+          <Text style={styles.quickSamplesTitle}>Quick Test Barcodes:</Text>
+          <View style={styles.quickSamplesRow}>
+            {['24000122', '24000121', '24000102'].map(code => (
+              <TouchableOpacity
+                key={code}
+                style={styles.samplePill}
+                onPress={() => {
+                  setScanned(true);
+                  processBarcode(code);
+                }}
+              >
+                <Ionicons name="flash" size={12} color="#1f4bd8" />
+                <Text style={styles.samplePillText}>#{code}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+      </View>
+
+      {/* Bottom Bar Actions */}
+      <View style={styles.bottomBar}>
+        <TouchableOpacity
+          style={styles.manualBtn}
+          onPress={() => setManualModal(true)}
+        >
+          <Ionicons name="keypad-outline" size={18} color="#ffffff" />
+          <Text style={styles.manualBtnText}>Manual Entry</Text>
+        </TouchableOpacity>
+
+        {scanned && !scannedItem && (
+          <TouchableOpacity
+            style={styles.rescanBtn}
+            onPress={() => setScanned(false)}
+          >
+            <Ionicons name="refresh-outline" size={18} color="#1f4bd8" />
+            <Text style={styles.rescanBtnText}>Tap to Scan Again</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      {/* Loading Indicator */}
+      {loading && (
+        <View style={styles.loadingOverlay}>
+          <View style={styles.loadingCard}>
+            <ActivityIndicator size="large" color="#1f4bd8" />
+            <Text style={styles.loadingCardText}>Looking up barcode...</Text>
+          </View>
+        </View>
+      )}
+    </>
+  );
+
+  return (
+    <View style={styles.container}>
+      {isWeb || !permission?.granted ? (
+        <View style={styles.webScannerContainer}>
+          {renderScannerOverlay()}
+        </View>
+      ) : (
+        <CameraView
+          style={StyleSheet.absoluteFillObject}
+          enableTorch={torch}
+          barcodeScannerSettings={{
+            barcodeTypes: [
+              'code128',
+              'code39',
+              'ean13',
+              'ean8',
+              'upc_a',
+              'upc_e',
+              'qr',
+            ],
+          }}
+          onBarcodeScanned={scanned ? undefined : handleBarcodeScanned}
+        >
+          {renderScannerOverlay()}
+        </CameraView>
+      )}
 
       {/* Manual Input Modal */}
       <Modal visible={manualModal} transparent animationType="slide">
@@ -462,6 +479,45 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 6,
     borderRadius: 999,
+  },
+  webScannerContainer: {
+    flex: 1,
+    backgroundColor: '#090d16',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickSamplesWrap: {
+    marginTop: 18,
+    alignItems: 'center',
+    gap: 8,
+  },
+  quickSamplesTitle: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#94a3b8',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  quickSamplesRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  samplePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#1e293b',
+    borderWidth: 1,
+    borderColor: '#334155',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+  },
+  samplePillText: {
+    fontSize: 12,
+    fontWeight: '750',
+    color: '#f8fafc',
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
   },
   bottomBar: {
     position: 'absolute',

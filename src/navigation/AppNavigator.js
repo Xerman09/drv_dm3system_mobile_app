@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, ActivityIndicator, StyleSheet } from 'react-native';
+import { View, ActivityIndicator, StyleSheet, Platform } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -22,33 +22,47 @@ function MainTabs() {
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarActiveTintColor: '#1f4bd8',
-        tabBarInactiveTintColor: '#94a3b8',
+        tabBarInactiveTintColor: '#64748b',
         tabBarStyle: {
-          height: 60,
-          paddingBottom: 8,
+          height: Platform.OS === 'ios' ? 76 : 64,
+          paddingBottom: Platform.OS === 'ios' ? 16 : 8,
           paddingTop: 8,
           backgroundColor: '#ffffff',
-          borderTopColor: '#e2e8f0',
+          borderTopColor: '#f1f5f9',
           borderTopWidth: 1,
+          elevation: 12,
+          shadowColor: '#0f172a',
+          shadowOffset: { width: 0, height: -3 },
+          shadowOpacity: 0.06,
+          shadowRadius: 10,
         },
         tabBarLabelStyle: {
-          fontSize: 11.5,
+          fontSize: 11,
           fontWeight: '700',
+          marginTop: 2,
         },
-        tabBarIcon: ({ focused, color, size }) => {
+        tabBarIcon: ({ focused }) => {
           let iconName;
 
           if (route.name === 'Deliveries') {
             iconName = focused ? 'cube' : 'cube-outline';
           } else if (route.name === 'Scan') {
-            iconName = focused ? 'scan-circle' : 'scan-outline';
+            iconName = focused ? 'barcode' : 'barcode-outline';
           } else if (route.name === 'RouteMap') {
-            iconName = focused ? 'navigate' : 'navigate-outline';
+            iconName = focused ? 'map' : 'map-outline';
           } else if (route.name === 'Profile') {
             iconName = focused ? 'person' : 'person-outline';
           }
 
-          return <Ionicons name={iconName} size={size} color={color} />;
+          return (
+            <View style={[styles.tabIconPill, focused && styles.tabIconPillActive]}>
+              <Ionicons
+                name={iconName}
+                size={20}
+                color={focused ? '#1f4bd8' : '#64748b'}
+              />
+            </View>
+          );
         },
       })}
     >
@@ -116,5 +130,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#0f172a',
+  },
+  tabIconPill: {
+    width: 38,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'transparent',
+  },
+  tabIconPillActive: {
+    backgroundColor: '#eff6ff',
   },
 });

@@ -60,6 +60,23 @@ export default function RouteMapScreen({ navigation, route }) {
     initMapData();
   }, [user, highlightBarcode]);
 
+  // Web message listener
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const handleWebMsg = (e) => {
+        try {
+          const data = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+          if (data && data.type === 'SELECT_STOP') {
+            const found = deliveries.find(d => String(d.barcode) === String(data.barcode));
+            if (found) setSelectedStop(found);
+          }
+        } catch {}
+      };
+      window.addEventListener('message', handleWebMsg);
+      return () => window.removeEventListener('message', handleWebMsg);
+    }
+  }, [deliveries]);
+
   // Open Google Maps / Apple Maps
   function openExternalNavigation(stop) {
     if (!stop) return;
@@ -82,6 +99,21 @@ export default function RouteMapScreen({ navigation, route }) {
         Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${encoded}`);
       }
     });
+  }
+
+  // Next / Previous stop switcher
+  function handlePrevStop() {
+    if (!deliveries.length) return;
+    const currIdx = deliveries.findIndex(d => d.barcode === selectedStop?.barcode);
+    const prevIdx = currIdx > 0 ? currIdx - 1 : deliveries.length - 1;
+    setSelectedStop(deliveries[prevIdx]);
+  }
+
+  function handleNextStop() {
+    if (!deliveries.length) return;
+    const currIdx = deliveries.findIndex(d => d.barcode === selectedStop?.barcode);
+    const nextIdx = currIdx < deliveries.length - 1 ? currIdx + 1 : 0;
+    setSelectedStop(deliveries[nextIdx]);
   }
 
   // Generate Leaflet HTML
@@ -113,27 +145,28 @@ export default function RouteMapScreen({ navigation, route }) {
             color: #ffffff;
             border: 2px solid #ffffff;
             border-radius: 50%;
-            width: 30px;
-            height: 30px;
+            width: 32px;
+            height: 32px;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-weight: bold;
+            font-weight: 800;
             font-size: 13px;
-            box-shadow: 0 3px 8px rgba(0,0,0,0.3);
+            box-shadow: 0 4px 10px rgba(31,75,216,0.4);
+            cursor: pointer;
           }
           .truck-pin {
             background: #059669;
             color: #ffffff;
             border: 2px solid #ffffff;
             border-radius: 50%;
-            width: 32px;
-            height: 32px;
+            width: 34px;
+            height: 34px;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 16px;
-            box-shadow: 0 4px 10px rgba(0,0,0,0.4);
+            font-size: 17px;
+            box-shadow: 0 4px 12px rgba(5,150,105,0.45);
           }
         </style>
       </head>
@@ -153,10 +186,10 @@ export default function RouteMapScreen({ navigation, route }) {
           const truckIcon = L.divIcon({
             className: 'truck-pin',
             html: '🚚',
-            iconSize: [32, 32],
-            iconAnchor: [16, 16]
+            iconSize: [34, 34],
+            iconAnchor: [17, 17]
           });
-          L.marker([rider.lat, rider.lng], { icon: truckIcon }).bindPopup('<b>Your Live Location</b>').addTo(map);
+          L.marker([rider.lat, rider.lng], { icon: truckIcon }).bindPopup('<b>Driver Location</b><br>Live GPS').addTo(map);
 
           const latlngs = [[rider.lat, rider.lng]];
 
@@ -165,14 +198,19 @@ export default function RouteMapScreen({ navigation, route }) {
             const pinIcon = L.divIcon({
               className: 'custom-pin',
               html: st.seq,
-              iconSize: [30, 30],
-              iconAnchor: [15, 15]
+              iconSize: [32, 32],
+              iconAnchor: [16, 16]
             });
 
             const marker = L.marker([st.lat, st.lng], { icon: pinIcon }).addTo(map);
-            marker.bindPopup('<b>#' + st.barcode + '</b><br>' + st.name + '<br><small>' + st.address + '</small>');
+            marker.bindPopup('<b>Stop #' + st.seq + ' · #' + st.barcode + '</b><br>' + st.name + '<br><small>' + st.address + '</small>');
             marker.on('click', () => {
-              window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'SELECT_STOP', barcode: st.barcode }));
+              const payload = JSON.stringify({ type: 'SELECT_STOP', barcode: st.barcode });
+              if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+                window.ReactNativeWebView.postMessage(payload);
+              } else if (window.parent) {
+                window.parent.postMessage(payload, '*');
+              }
             });
 
             latlngs.push([st.lat, st.lng]);
@@ -180,7 +218,7 @@ export default function RouteMapScreen({ navigation, route }) {
 
           // Polyline connecting stops
           if (latlngs.length > 1) {
-            L.polyline(latlngs, { color: '#1f4bd8', weight: 4, opacity: 0.8, dashArray: '6, 8' }).addTo(map);
+            L.polyline(latlngs, { color: '#1f4bd8', weight: 4, opacity: 0.85, dashArray: '6, 8' }).addTo(map);
             map.fitBounds(latlngs, { padding: [50, 50] });
           }
         </script>
@@ -199,6 +237,9 @@ export default function RouteMapScreen({ navigation, route }) {
     } catch {}
   }
 
+  const selectedIdx = deliveries.findIndex(d => d.barcode === selectedStop?.barcode);
+  const contactPhone = selectedStop?.phone || selectedStop?.contact_number || selectedStop?.mobile;
+
   return (
     <View style={styles.container}>
       {/* Top Header Floating Card */}
@@ -207,7 +248,7 @@ export default function RouteMapScreen({ navigation, route }) {
           <View>
             <Text style={styles.mapTitle}>Route Navigation</Text>
             <Text style={styles.mapSubtitle}>
-              {deliveries.length} {deliveries.length === 1 ? 'stop' : 'stops'} on route
+              {deliveries.length} {deliveries.length === 1 ? 'stop' : 'stops'} scheduled today
             </Text>
           </View>
           <View style={styles.gpsPill}>
@@ -217,11 +258,19 @@ export default function RouteMapScreen({ navigation, route }) {
         </View>
       </View>
 
-      {/* Map WebView */}
+      {/* Map Container - Web iframe or Native WebView */}
       {loading ? (
         <View style={styles.loaderWrap}>
           <ActivityIndicator size="large" color="#1f4bd8" />
           <Text style={styles.loaderText}>Loading interactive map...</Text>
+        </View>
+      ) : Platform.OS === 'web' ? (
+        <View style={styles.mapContainer}>
+          <iframe
+            srcDoc={getMapHtml()}
+            style={{ width: '100%', height: '100%', border: 'none' }}
+            title="Route Map"
+          />
         </View>
       ) : (
         <WebView
@@ -236,17 +285,38 @@ export default function RouteMapScreen({ navigation, route }) {
       {/* Bottom Stop Summary Sheet */}
       {selectedStop ? (
         <View style={styles.bottomCard}>
+          {/* Top Bar with Sequence Switcher */}
           <View style={styles.stopHeaderRow}>
             <View style={styles.stopBarcodeRow}>
               <View style={styles.stopPinBadge}>
                 <Text style={styles.stopPinText}>
-                  {deliveries.findIndex(d => d.barcode === selectedStop.barcode) + 1}
+                  {selectedIdx >= 0 ? selectedIdx + 1 : 1}
                 </Text>
               </View>
-              <Text style={styles.stopBarcode}>#{selectedStop.barcode}</Text>
+              <View>
+                <Text style={styles.stopBarcode}>#{selectedStop.barcode}</Text>
+                <Text style={styles.stopStepCounter}>
+                  Stop {selectedIdx + 1} of {deliveries.length}
+                </Text>
+              </View>
             </View>
-            <View style={styles.stopRouteBadge}>
-              <Text style={styles.stopRouteText}>{selectedStop.route || 'Route 1'}</Text>
+
+            {/* Stop Switcher buttons */}
+            <View style={styles.stopSwitchRow}>
+              <TouchableOpacity
+                style={styles.switchBtn}
+                onPress={handlePrevStop}
+                accessibilityLabel="Previous Stop"
+              >
+                <Ionicons name="chevron-back" size={16} color="#0f172a" />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.switchBtn}
+                onPress={handleNextStop}
+                accessibilityLabel="Next Stop"
+              >
+                <Ionicons name="chevron-forward" size={16} color="#0f172a" />
+              </TouchableOpacity>
             </View>
           </View>
 
@@ -260,12 +330,22 @@ export default function RouteMapScreen({ navigation, route }) {
 
           {/* Action Buttons */}
           <View style={styles.stopActionsRow}>
+            {contactPhone ? (
+              <TouchableOpacity
+                style={styles.btnPhone}
+                onPress={() => Linking.openURL(`tel:${contactPhone}`)}
+              >
+                <Ionicons name="call" size={16} color="#0f172a" />
+                <Text style={styles.btnPhoneText}>Call</Text>
+              </TouchableOpacity>
+            ) : null}
+
             <TouchableOpacity
               style={styles.btnNavigate}
               onPress={() => openExternalNavigation(selectedStop)}
             >
               <Ionicons name="navigate" size={16} color="#ffffff" />
-              <Text style={styles.btnNavigateText}>Google Maps</Text>
+              <Text style={styles.btnNavigateText}>Directions</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -434,6 +514,49 @@ const styles = StyleSheet.create({
   stopActionsRow: {
     flexDirection: 'row',
     gap: 10,
+  },
+  mapContainer: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
+  },
+  stopStepCounter: {
+    fontSize: 11,
+    color: '#64748b',
+    fontWeight: '600',
+    marginTop: 1,
+  },
+  stopSwitchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  switchBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  btnPhone: {
+    width: 64,
+    height: 44,
+    borderRadius: 10,
+    backgroundColor: '#eff6ff',
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  btnPhoneText: {
+    color: '#1d4ed8',
+    fontSize: 12.5,
+    fontWeight: '700',
   },
   btnNavigate: {
     flex: 1,

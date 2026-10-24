@@ -50,13 +50,19 @@ export default function ProfileScreen() {
           <Text style={styles.avatarLetter}>
             {(user?.username || 'R').charAt(0).toUpperCase()}
           </Text>
+          <View style={styles.activeDotBadge} />
         </View>
 
         <Text style={styles.profileName}>{user?.username || 'Delivery Rider'}</Text>
         <Text style={styles.profileRole}>Rider ID: #{user?.id || '—'}</Text>
 
+        <View style={styles.dutyPill}>
+          <View style={styles.dutyDot} />
+          <Text style={styles.dutyText}>Active On Route · Online</Text>
+        </View>
+
         <View style={styles.businessBadge}>
-          <Ionicons name="business" size={14} color="#1f4bd8" />
+          <Ionicons name="business" size={13} color="#1f4bd8" />
           <Text style={styles.businessBadgeText}>
             {user?.business_name || 'DM3 System'} (Acc #{user?.acc_no || user?.account})
           </Text>
@@ -69,7 +75,7 @@ export default function ProfileScreen() {
 
         <View style={styles.detailRow}>
           <View style={styles.detailLeft}>
-            <Ionicons name="person-outline" size={18} color="#64748b" />
+            <Ionicons name="person-outline" size={17} color="#64748b" />
             <Text style={styles.detailLabel}>Username</Text>
           </View>
           <Text style={styles.detailValue}>{user?.username || '—'}</Text>
@@ -77,7 +83,7 @@ export default function ProfileScreen() {
 
         <View style={styles.detailRow}>
           <View style={styles.detailLeft}>
-            <Ionicons name="card-outline" size={18} color="#64748b" />
+            <Ionicons name="card-outline" size={17} color="#64748b" />
             <Text style={styles.detailLabel}>Account Number</Text>
           </View>
           <Text style={styles.detailValue}>{user?.acc_no || user?.account || '1'}</Text>
@@ -85,10 +91,10 @@ export default function ProfileScreen() {
 
         <View style={styles.detailRow}>
           <View style={styles.detailLeft}>
-            <Ionicons name="shield-checkmark-outline" size={18} color="#64748b" />
+            <Ionicons name="shield-checkmark-outline" size={17} color="#64748b" />
             <Text style={styles.detailLabel}>Assigned Role</Text>
           </View>
-          <Text style={styles.detailValue}>{user?.role || 'Rider'}</Text>
+          <Text style={styles.detailValue}>{user?.role || 'Delivery Rider'}</Text>
         </View>
       </View>
 
@@ -105,7 +111,7 @@ export default function ProfileScreen() {
 
         {!editingUrl ? (
           <View style={styles.urlDisplayRow}>
-            <Ionicons name="server-outline" size={18} color="#1f4bd8" />
+            <Ionicons name="cloud-done-outline" size={18} color="#059669" />
             <Text style={styles.urlDisplayText} numberOfLines={1}>
               {serverUrl}
             </Text>
@@ -116,7 +122,7 @@ export default function ProfileScreen() {
               style={styles.urlInput}
               value={newUrl}
               onChangeText={setNewUrl}
-              placeholder="http://192.168.1.100/drv"
+              placeholder="https://drv.dm3system.com"
               placeholderTextColor="#94a3b8"
               autoCapitalize="none"
             />
@@ -160,14 +166,14 @@ export default function ProfileScreen() {
         </View>
         <View style={styles.detailRow}>
           <Text style={styles.detailLabel}>Engine</Text>
-          <Text style={styles.detailValue}>React Native / Expo 58</Text>
+          <Text style={styles.detailValue}>React Native / Expo SDK 58</Text>
         </View>
       </View>
 
       {/* Logout Action */}
       <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
         <Ionicons name="log-out-outline" size={18} color="#dc2626" />
-        <Text style={styles.logoutBtnText}>Sign Out</Text>
+        <Text style={styles.logoutBtnText}>Sign Out of Rider Account</Text>
       </TouchableOpacity>
     </ScrollView>
   );
@@ -209,6 +215,18 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 8,
     elevation: 6,
+    position: 'relative',
+  },
+  activeDotBadge: {
+    position: 'absolute',
+    bottom: 2,
+    right: 2,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: '#10b981',
+    borderWidth: 2,
+    borderColor: '#ffffff',
   },
   avatarLetter: {
     fontSize: 28,
@@ -225,7 +243,30 @@ const styles = StyleSheet.create({
     color: '#64748b',
     fontWeight: '650',
     marginTop: 2,
-    marginBottom: 8,
+    marginBottom: 6,
+  },
+  dutyPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#ecfdf5',
+    borderWidth: 1,
+    borderColor: '#a7f3d0',
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 999,
+    marginBottom: 10,
+  },
+  dutyDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#10b981',
+  },
+  dutyText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#047857',
   },
   businessBadge: {
     flexDirection: 'row',
