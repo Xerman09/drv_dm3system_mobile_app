@@ -28,7 +28,7 @@ export default function DashboardScreen({ navigation }) {
     else setLoading(true);
 
     try {
-      const res = await apiRequest(`/drv/api/deliveries.php?rider_id=${user.id}&acc_no=${user.acc_no}`);
+      const res = await apiRequest(`/api/deliveries.php?rider_id=${user.id}&acc_no=${user.acc_no}`);
       if (res.status === 'success' && Array.isArray(res.data)) {
         setDeliveries(res.data);
       } else {

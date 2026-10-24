@@ -68,7 +68,7 @@ export default function ScanScreen({ navigation }) {
   async function processBarcode(code) {
     setLoading(true);
     try {
-      const res = await apiRequest('/drv/api/scan_barcode.php', {
+      const res = await apiRequest('/api/scan_barcode.php', {
         method: 'POST',
         body: {
           barcode: code,

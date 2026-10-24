@@ -24,7 +24,7 @@ export default function ProfileScreen() {
     setTesting(true);
     try {
       await updateServerUrl(newUrl.trim());
-      await apiRequest('/drv/api/login.php', { method: 'GET' });
+      await apiRequest('/api/login.php', { method: 'GET' });
       Alert.alert('Success', 'Server URL updated and verified!');
       setEditingUrl(false);
     } catch (e) {

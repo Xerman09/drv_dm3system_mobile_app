@@ -41,7 +41,7 @@ export default function RouteMapScreen({ navigation, route }) {
         }
 
         // 2. Fetch deliveries
-        const res = await apiRequest(`/drv/api/deliveries.php?rider_id=${user.id}&acc_no=${user.acc_no}&status=FOR DELIVERY`);
+        const res = await apiRequest(`/api/deliveries.php?rider_id=${user.id}&acc_no=${user.acc_no}&status=FOR DELIVERY`);
         if (res.status === 'success' && Array.isArray(res.data)) {
           setDeliveries(res.data);
           if (res.data.length > 0) {

@@ -48,7 +48,7 @@ export default function LoginScreen() {
     setTestingConnection(true);
     try {
       await updateServerUrl(customUrl);
-      const res = await apiRequest('/drv/api/login.php', { method: 'GET' });
+      const res = await apiRequest('/api/login.php', { method: 'GET' });
       Alert.alert('Connected Successfully', 'Server connection verified! Ready to sign in.');
     } catch (e) {
       Alert.alert('Connection Result', `Server reached but returned: ${e.message}`);

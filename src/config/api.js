@@ -1,8 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-// Default server URL. For Android Emulator: 10.0.2.2 points to host machine localhost.
-// For physical phone via Wi-Fi: change to your computer's local IP (e.g. http://192.168.1.50/drv)
-export const DEFAULT_SERVER_URL = 'http://10.0.2.2/drv';
+// Default server URL pointing to live production system
+export const DEFAULT_SERVER_URL = 'https://drv.dm3system.com';
 
 const STORAGE_KEY_BASE_URL = '@drv_server_url';
 const STORAGE_KEY_USER = '@drv_user_data';
@@ -14,6 +13,9 @@ export async function initServerUrl() {
     const saved = await AsyncStorage.getItem(STORAGE_KEY_BASE_URL);
     if (saved) {
       currentBaseUrl = saved.replace(/\/+$/, '');
+    } else {
+      currentBaseUrl = DEFAULT_SERVER_URL;
+      await AsyncStorage.setItem(STORAGE_KEY_BASE_URL, DEFAULT_SERVER_URL);
     }
   } catch (e) {
     console.warn('Failed to load server URL from storage:', e);
@@ -24,7 +26,7 @@ export async function initServerUrl() {
 export async function setServerUrl(url) {
   let clean = (url || '').trim().replace(/\/+$/, '');
   if (!clean.startsWith('http://') && !clean.startsWith('https://')) {
-    clean = 'http://' + clean;
+    clean = 'https://' + clean;
   }
   currentBaseUrl = clean;
   await AsyncStorage.setItem(STORAGE_KEY_BASE_URL, clean);
@@ -37,7 +39,16 @@ export function getServerUrl() {
 
 export async function apiRequest(endpoint, options = {}) {
   const base = getServerUrl();
-  const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+  let cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+
+  // Smart path normalization:
+  // If base is https://drv.dm3system.com and endpoint starts with /drv/api/, convert to /api/
+  if (cleanEndpoint.startsWith('/drv/api/')) {
+    if (!base.endsWith('/drv')) {
+      cleanEndpoint = cleanEndpoint.substring(4); // removes '/drv' -> '/api/...'
+    }
+  }
+
   const url = `${base}${cleanEndpoint}`;
 
   const defaultHeaders = {

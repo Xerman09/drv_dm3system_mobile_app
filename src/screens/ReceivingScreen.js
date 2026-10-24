@@ -39,7 +39,7 @@ export default function ReceivingScreen({ navigation, route }) {
       if (!barcode) return;
       setLoading(true);
       try {
-        const res = await apiRequest(`/drv/api/delivery_detail.php?barcode=${barcode}`);
+        const res = await apiRequest(`/api/delivery_detail.php?barcode=${barcode}`);
         if (res.status === 'success' && res.data) {
           setDelivery(res.data);
         } else {
@@ -166,7 +166,7 @@ export default function ReceivingScreen({ navigation, route }) {
 
     setSubmitting(true);
     try {
-      const res = await apiRequest('/drv/api/receive.php', {
+      const res = await apiRequest('/api/receive.php', {
         method: 'POST',
         body: {
           barcode,
@@ -206,7 +206,7 @@ export default function ReceivingScreen({ navigation, route }) {
           onPress: async () => {
             setCancelling(true);
             try {
-              const res = await apiRequest('/drv/api/cancel.php', {
+              const res = await apiRequest('/api/cancel.php', {
                 method: 'POST',
                 body: { barcode },
               });

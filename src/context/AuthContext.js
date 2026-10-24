@@ -32,7 +32,7 @@ export function AuthProvider({ children }) {
 
   async function login(account, username, password) {
     try {
-      const res = await apiRequest('/drv/api/login.php', {
+      const res = await apiRequest('/api/login.php', {
         method: 'POST',
         body: { account, username, password },
       });
