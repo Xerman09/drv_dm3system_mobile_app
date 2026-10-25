@@ -222,13 +222,22 @@ export default function RouteMapScreen({ navigation, route }) {
       return;
     }
     const encoded = encodeURIComponent(dest);
-    const url = Platform.select({
+    const webUrl = `https://www.google.com/maps/dir/?api=1&destination=${encoded}`;
+
+    if (Platform.OS === 'web') {
+      Linking.openURL(webUrl);
+      return;
+    }
+
+    const nativeUrl = Platform.select({
       ios: `maps:0,0?q=${encoded}`,
       android: `google.navigation:q=${encoded}&mode=d`,
+      default: webUrl,
     });
-    Linking.canOpenURL(url).then(ok => {
-      Linking.openURL(ok ? url : `https://www.google.com/maps/dir/?api=1&destination=${encoded}`);
-    });
+
+    Linking.canOpenURL(nativeUrl)
+      .then(ok => Linking.openURL(ok ? nativeUrl : webUrl))
+      .catch(() => Linking.openURL(webUrl));
   }
 
   function prevStop() {

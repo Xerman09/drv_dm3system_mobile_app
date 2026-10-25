@@ -275,7 +275,11 @@ export default function DashboardScreen({ navigation }) {
                   borderColor: isDark ? '#2e2e34' : '#e4e4e7',
                 },
               ]}
-              onPress={() => Linking.openURL(`tel:${phone}`)}
+              onPress={() => {
+                Linking.openURL(`tel:${phone}`).catch(err => {
+                  console.warn('Could not launch phone dialer:', err);
+                });
+              }}
               activeOpacity={0.7}
             >
               <Ionicons name="call-outline" size={15} color={colors.text} />

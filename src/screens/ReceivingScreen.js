@@ -151,7 +151,9 @@ export default function ReceivingScreen({ navigation, route }) {
         },
       });
       if (res.status === 'success') {
-        const isPriority = delivery?.route_type?.toLowerCase()?.includes('priority') || false;
+        const isPriority = (delivery?.route || delivery?.route_type || '')
+          .toLowerCase()
+          .includes('priority');
         recordDelivery({
           barcode,
           isPriority,

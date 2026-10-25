@@ -185,6 +185,7 @@ export function GamificationProvider({ children }) {
       const leveledUp = newlyCalculatedTier.level > prevLevel;
 
       setXp(nextXp);
+      setStreak(nextStreak);
       setCompletedStopsToday(nextStopsToday);
       setUnlockedBadges(updatedBadges);
       persistState(nextXp, nextStreak, nextStopsToday, updatedBadges);
