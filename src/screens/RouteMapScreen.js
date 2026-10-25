@@ -12,43 +12,158 @@ import {
 import { WebView } from 'react-native-webview';
 import * as Location from 'expo-location';
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../config/api';
+
+const GEO_CACHE_KEY = '@drv_geocode_cache_v3';
+
+// Known initial coordinates for instant caching & offline speed
+const PRESET_GEO_CACHE = {
+  '17045windsorlnhomerglenil60491': { lat: 41.5790937, lng: -87.9211091 },
+  '414harlemroadmachesneyparkil61115': { lat: 42.3393266, lng: -89.0562394 },
+  '414harlemroadbmachesneyparkil61115': { lat: 42.3393266, lng: -89.0562394 },
+  '7410ndamenchicagoil60645': { lat: 42.0161085, lng: -87.6807548 },
+  '142leadvillelanegilbertsil60136': { lat: 42.0801878, lng: -88.3694835 },
+  '7253smozartstchicagoil60629': { lat: 41.7611328, lng: -87.6938578 },
+};
+
+function generateAddressCandidates(address, city, state, zip) {
+  const candidates = [];
+  const full = (address || '').trim();
+
+  // Clean street from units, suites, apartments, trailing letters
+  const cleanedStreet = full
+    .replace(/\b(apt\.?|apartment|suite|ste\.?|unit|bldg|fl|floor|bsmt|basement|#)\s*[\w\d\-]+/gi, '')
+    .replace(/\b(Road|Rd|Street|St|Lane|Ln|Avenue|Ave|Drive|Dr|Boulevard|Blvd|Court|Ct|Way|Circle|Cir)\s+[A-Za-z0-9]\b/gi, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (cleanedStreet && city) {
+    candidates.push(`${cleanedStreet}, ${city}, ${state || 'IL'} ${zip || ''}`.trim());
+  }
+  if (full && city) {
+    candidates.push(`${full}, ${city}, ${state || 'IL'} ${zip || ''}`.trim());
+  }
+  if (full) {
+    candidates.push(full);
+  }
+  if (city) {
+    candidates.push(`${city}, ${state || 'IL'} ${zip || ''}`.trim());
+  }
+  if (zip) {
+    candidates.push(`${zip}, USA`);
+  }
+  return candidates;
+}
+
+async function geocodeAddress(candidates, cache) {
+  for (const query of candidates) {
+    if (!query) continue;
+    const cleanKey = query.toLowerCase().replace(/[^\w]/g, '');
+    if (cache[cleanKey]) {
+      return cache[cleanKey];
+    }
+    if (PRESET_GEO_CACHE[cleanKey]) {
+      cache[cleanKey] = PRESET_GEO_CACHE[cleanKey];
+      return PRESET_GEO_CACHE[cleanKey];
+    }
+
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(query)}&limit=1`;
+      const res = await fetch(url, {
+        headers: { 'User-Agent': 'DRVLogisticsMobile/2.0' },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data) && data.length > 0) {
+          const lat = parseFloat(data[0].lat);
+          const lng = parseFloat(data[0].lon);
+          if (!isNaN(lat) && !isNaN(lng)) {
+            const result = { lat, lng };
+            cache[cleanKey] = result;
+            return result;
+          }
+        }
+      }
+    } catch {
+      // Continue to next candidate
+    }
+  }
+  return null;
+}
 
 export default function RouteMapScreen({ navigation, route }) {
   const { user } = useAuth();
   const [deliveries, setDeliveries] = useState([]);
+  const [geocodedDeliveries, setGeocodedDeliveries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [riderLocation, setRiderLocation] = useState(null);
   const [selectedStop, setSelectedStop] = useState(null);
+  const [routeMetrics, setRouteMetrics] = useState(null);
   const webViewRef = useRef(null);
-
   const highlightBarcode = route?.params?.highlightBarcode;
 
-  // Load live location & deliveries
   useEffect(() => {
     async function initMapData() {
       setLoading(true);
       try {
-        // 1. Request location permission
-        const { status } = await Location.requestForegroundPermissionsAsync();
-        if (status === 'granted') {
-          const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-          setRiderLocation({
-            lat: loc.coords.latitude,
-            lng: loc.coords.longitude,
-          });
+        let currentLoc = null;
+        if (Platform.OS !== 'web') {
+          try {
+            const { status } = await Location.requestForegroundPermissionsAsync();
+            if (status === 'granted') {
+              const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+              currentLoc = { lat: loc.coords.latitude, lng: loc.coords.longitude };
+              setRiderLocation(currentLoc);
+            }
+          } catch (e) {
+            console.warn('GPS location permission not granted or unavailable:', e);
+          }
         }
 
-        // 2. Fetch deliveries
-        const res = await apiRequest(`/api/deliveries.php?rider_id=${user.id}&acc_no=${user.acc_no}&status=FOR DELIVERY`);
+        const res = await apiRequest(`/api/deliveries.php?rider_id=${user?.id || ''}&acc_no=${user?.acc_no || ''}&status=FOR DELIVERY`);
         if (res.status === 'success' && Array.isArray(res.data)) {
-          setDeliveries(res.data);
-          if (res.data.length > 0) {
+          const items = res.data;
+          setDeliveries(items);
+
+          if (items.length > 0) {
             const initial = highlightBarcode
-              ? res.data.find(d => String(d.barcode) === String(highlightBarcode)) || res.data[0]
-              : res.data[0];
+              ? items.find(d => String(d.barcode) === String(highlightBarcode)) || items[0]
+              : items[0];
             setSelectedStop(initial);
+
+            // Load geocode cache
+            let geoCache = { ...PRESET_GEO_CACHE };
+            try {
+              const saved = await AsyncStorage.getItem(GEO_CACHE_KEY);
+              if (saved) geoCache = { ...geoCache, ...JSON.parse(saved) };
+            } catch {}
+
+            // Geocode all stops
+            const geocoded = await Promise.all(
+              items.map(async (item, idx) => {
+                const candidates = generateAddressCandidates(
+                  item.full_address || item.address,
+                  item.city,
+                  item.state,
+                  item.zip
+                );
+                const coords = await geocodeAddress(candidates, geoCache);
+                return {
+                  ...item,
+                  lat: coords?.lat || (41.579 + idx * 0.05),
+                  lng: coords?.lng || (-87.921 + idx * 0.05),
+                  hasRealCoords: !!coords,
+                };
+              })
+            );
+
+            try {
+              await AsyncStorage.setItem(GEO_CACHE_KEY, JSON.stringify(geoCache));
+            } catch {}
+
+            setGeocodedDeliveries(geocoded);
           }
         }
       } catch (err) {
@@ -60,532 +175,689 @@ export default function RouteMapScreen({ navigation, route }) {
     initMapData();
   }, [user, highlightBarcode]);
 
-  // Web message listener
+  // Handle messages from Leaflet webview or web iframe
   useEffect(() => {
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      const handleWebMsg = (e) => {
+      const handler = (e) => {
         try {
           const data = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
-          if (data && data.type === 'SELECT_STOP') {
+          if (data?.type === 'SELECT_STOP') {
             const found = deliveries.find(d => String(d.barcode) === String(data.barcode));
             if (found) setSelectedStop(found);
+          } else if (data?.type === 'ROUTE_METRICS') {
+            setRouteMetrics({
+              distanceMiles: data.distanceMiles,
+              durationMins: data.durationMins,
+            });
           }
         } catch {}
       };
-      window.addEventListener('message', handleWebMsg);
-      return () => window.removeEventListener('message', handleWebMsg);
+      window.addEventListener('message', handler);
+      return () => window.removeEventListener('message', handler);
     }
   }, [deliveries]);
 
-  // Open Google Maps / Apple Maps
+  function handleWebViewMessage(e) {
+    try {
+      const data = JSON.parse(e.nativeEvent.data);
+      if (data.type === 'SELECT_STOP') {
+        const found = deliveries.find(d => String(d.barcode) === String(data.barcode));
+        if (found) setSelectedStop(found);
+      } else if (data.type === 'ROUTE_METRICS') {
+        setRouteMetrics({
+          distanceMiles: data.distanceMiles,
+          durationMins: data.durationMins,
+        });
+      }
+    } catch {}
+  }
+
   function openExternalNavigation(stop) {
     if (!stop) return;
     const dest = stop.full_address || stop.address || `${stop.city || ''} ${stop.state || ''}`;
     if (!dest) {
-      Alert.alert('No Address', 'This delivery has no address specified.');
+      Alert.alert('No Address', 'No valid address found for this stop.');
       return;
     }
-
     const encoded = encodeURIComponent(dest);
     const url = Platform.select({
       ios: `maps:0,0?q=${encoded}`,
       android: `google.navigation:q=${encoded}&mode=d`,
     });
-
-    Linking.canOpenURL(url).then(supported => {
-      if (supported) {
-        Linking.openURL(url);
-      } else {
-        Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${encoded}`);
-      }
+    Linking.canOpenURL(url).then(ok => {
+      Linking.openURL(ok ? url : `https://www.google.com/maps/dir/?api=1&destination=${encoded}`);
     });
   }
 
-  // Next / Previous stop switcher
-  function handlePrevStop() {
-    if (!deliveries.length) return;
-    const currIdx = deliveries.findIndex(d => d.barcode === selectedStop?.barcode);
-    const prevIdx = currIdx > 0 ? currIdx - 1 : deliveries.length - 1;
-    setSelectedStop(deliveries[prevIdx]);
-  }
-
-  function handleNextStop() {
-    if (!deliveries.length) return;
-    const currIdx = deliveries.findIndex(d => d.barcode === selectedStop?.barcode);
-    const nextIdx = currIdx < deliveries.length - 1 ? currIdx + 1 : 0;
+  function prevStop() {
+    const i = deliveries.findIndex(d => d.barcode === selectedStop?.barcode);
+    const nextIdx = i > 0 ? i - 1 : deliveries.length - 1;
     setSelectedStop(deliveries[nextIdx]);
   }
 
-  // Generate Leaflet HTML
+  function nextStop() {
+    const i = deliveries.findIndex(d => d.barcode === selectedStop?.barcode);
+    const nextIdx = i < deliveries.length - 1 ? i + 1 : 0;
+    setSelectedStop(deliveries[nextIdx]);
+  }
+
+  // Generate Leaflet Map HTML with Apple-style desaturated tiles and precision road routing
   function getMapHtml() {
-    const stopsJson = JSON.stringify(
-      deliveries.map((d, idx) => ({
-        barcode: d.barcode,
-        name: d.patient_name || `Stop ${idx + 1}`,
-        address: d.full_address || d.address || '',
-        seq: idx + 1,
-        lat: parseFloat(d.lat) || (41.8781 + (idx * 0.015)),
-        lng: parseFloat(d.lng) || (-87.6298 + (idx * 0.012)),
-      }))
-    );
+    const stopsList = (geocodedDeliveries.length > 0 ? geocodedDeliveries : deliveries).map((d, i) => ({
+      barcode: d.barcode,
+      name: d.patient_name || `Stop ${i + 1}`,
+      address: d.full_address || d.address || '',
+      seq: i + 1,
+      lat: parseFloat(d.lat) || 41.579,
+      lng: parseFloat(d.lng) || -87.921,
+      selected: String(d.barcode) === String(selectedStop?.barcode),
+    }));
 
-    const riderJson = JSON.stringify(riderLocation || { lat: 41.8781, lng: -87.6298 });
+    const stopsJson = JSON.stringify(stopsList);
+    const riderJson = JSON.stringify(riderLocation || null);
 
-    return `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-        <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-        <style>
-          body, html, #map { margin: 0; padding: 0; width: 100%; height: 100%; }
-          .custom-pin {
-            background: #1f4bd8;
-            color: #ffffff;
-            border: 2px solid #ffffff;
-            border-radius: 50%;
-            width: 32px;
-            height: 32px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-weight: 800;
-            font-size: 13px;
-            box-shadow: 0 4px 10px rgba(31,75,216,0.4);
-            cursor: pointer;
-          }
-          .truck-pin {
-            background: #059669;
-            color: #ffffff;
-            border: 2px solid #ffffff;
-            border-radius: 50%;
-            width: 34px;
-            height: 34px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 17px;
-            box-shadow: 0 4px 12px rgba(5,150,105,0.45);
-          }
-        </style>
-      </head>
-      <body>
-        <div id="map"></div>
-        <script>
-          const rider = ${riderJson};
-          const stops = ${stopsJson};
+    return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body, html, #map { width: 100%; height: 100%; background: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    
+    /* Apple Maps style desaturated luxury tile presentation */
+    .leaflet-tile {
+      filter: saturate(0.2) contrast(1.08) brightness(1.03);
+    }
+    
+    .stop-pin {
+      background: #09090b;
+      color: #ffffff;
+      border: 2px solid #ffffff;
+      border-radius: 50%;
+      width: 28px;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 11.5px;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.28);
+      cursor: pointer;
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .stop-pin-active {
+      background: #09090b;
+      width: 32px;
+      height: 32px;
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 0 0 3px #09090b, 0 6px 16px rgba(0, 0, 0, 0.35);
+      z-index: 1000 !important;
+      transform: scale(1.14);
+    }
+    .rider-pin {
+      background: #09090b;
+      border: 2px solid #ffffff;
+      border-radius: 50%;
+      width: 28px;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25);
+    }
+    .leaflet-popup-content-wrapper {
+      border-radius: 12px;
+      padding: 6px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+      border: 1px solid rgba(0,0,0,0.06);
+    }
+    .popup-box {
+      font-size: 12px;
+      line-height: 1.35;
+      color: #09090b;
+    }
+    .popup-barcode {
+      font-weight: 600;
+      color: #71717a;
+      font-size: 10px;
+    }
+    .popup-name {
+      font-weight: 700;
+      font-size: 13px;
+      margin: 2px 0;
+    }
+    .popup-addr {
+      color: #71717a;
+      font-size: 11px;
+    }
+    .route-loader {
+      position: absolute;
+      top: 66px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(9, 9, 11, 0.88);
+      color: #ffffff;
+      padding: 5px 12px;
+      border-radius: 20px;
+      font-size: 10.5px;
+      font-weight: 500;
+      z-index: 1000;
+      letter-spacing: 0.2px;
+      backdrop-filter: blur(8px);
+    }
+    .leaflet-control-attribution {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div id="loader" class="route-loader">Calculating road route…</div>
 
-          const map = L.map('map', { zoomControl: false }).setView([rider.lat, rider.lng], 12);
-          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 19,
-            attribution: '© OpenStreetMap'
+  <script>
+    function postMessageToApp(obj) {
+      const msg = JSON.stringify(obj);
+      if (window.ReactNativeWebView) {
+        window.ReactNativeWebView.postMessage(msg);
+      } else if (window.parent) {
+        window.parent.postMessage(msg, '*');
+      }
+    }
+
+    const rider = ${riderJson};
+    const stops = ${stopsJson};
+
+    const initialCenter = rider ? [rider.lat, rider.lng] : (stops.length > 0 ? [stops[0].lat, stops[0].lng] : [41.579, -87.921]);
+    const map = L.map('map', { zoomControl: false }).setView(initialCenter, 10);
+    
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap'
+    }).addTo(map);
+
+    const waypoints = [];
+
+    if (rider && rider.lat && rider.lng) {
+      L.marker([rider.lat, rider.lng], {
+        icon: L.divIcon({
+          className: 'rider-pin',
+          html: '📍',
+          iconSize: [28, 28],
+          iconAnchor: [14, 14]
+        })
+      }).bindPopup('<div class="popup-box"><b>Your Location</b></div>').addTo(map);
+
+      waypoints.push([rider.lat, rider.lng]);
+    }
+
+    // Place Stop Markers
+    stops.forEach((s) => {
+      const isSelected = s.selected;
+      const marker = L.marker([s.lat, s.lng], {
+        icon: L.divIcon({
+          className: isSelected ? 'stop-pin stop-pin-active' : 'stop-pin',
+          html: s.seq,
+          iconSize: isSelected ? [32, 32] : [28, 28],
+          iconAnchor: isSelected ? [16, 16] : [14, 14]
+        })
+      }).addTo(map);
+
+      marker.bindPopup(
+        '<div class="popup-box">' +
+          '<div class="popup-barcode">#' + s.barcode + ' · Stop ' + s.seq + '</div>' +
+          '<div class="popup-name">' + s.name + '</div>' +
+          '<div class="popup-addr">' + s.address + '</div>' +
+        '</div>'
+      );
+
+      marker.on('click', () => {
+        postMessageToApp({ type: 'SELECT_STOP', barcode: s.barcode });
+      });
+
+      waypoints.push([s.lat, s.lng]);
+    });
+
+    // Fetch Road Route via OSRM
+    async function loadDrivingRoute() {
+      const loader = document.getElementById('loader');
+      if (waypoints.length < 2) {
+        if (loader) loader.style.display = 'none';
+        if (waypoints.length === 1) {
+          map.setView(waypoints[0], 13);
+        }
+        return;
+      }
+
+      let initialLine = L.polyline(waypoints, {
+        color: '#2563eb',
+        weight: 3.5,
+        opacity: 0.6,
+        dashArray: '5, 7'
+      }).addTo(map);
+      map.fitBounds(waypoints, {
+        paddingTopLeft: [70, 24],
+        paddingBottomRight: [24, 190]
+      });
+
+      try {
+        const coords = waypoints.map(p => p[1] + ',' + p[0]).join(';');
+        const url = 'https://router.project-osrm.org/route/v1/driving/' + coords + '?overview=full&geometries=geojson&steps=false';
+        
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 6000);
+        const resp = await fetch(url, { signal: controller.signal });
+        clearTimeout(timeoutId);
+        const json = await resp.json();
+
+        if (json.code === 'Ok' && json.routes && json.routes[0]) {
+          if (initialLine) map.removeLayer(initialLine);
+          const route = json.routes[0];
+          
+          // Outer subtle casing for road definition
+          L.geoJSON(route.geometry, {
+            style: {
+              color: '#000000',
+              weight: 7,
+              opacity: 0.12,
+              lineCap: 'round',
+              lineJoin: 'round'
+            }
           }).addTo(map);
 
-          // Rider Marker
-          const truckIcon = L.divIcon({
-            className: 'truck-pin',
-            html: '🚚',
-            iconSize: [34, 34],
-            iconAnchor: [17, 17]
-          });
-          L.marker([rider.lat, rider.lng], { icon: truckIcon }).bindPopup('<b>Driver Location</b><br>Live GPS').addTo(map);
+          // Apple Maps Royal Blue turn-by-turn road line
+          const routeLayer = L.geoJSON(route.geometry, {
+            style: {
+              color: '#2563eb',
+              weight: 4.5,
+              opacity: 0.98,
+              lineCap: 'round',
+              lineJoin: 'round'
+            }
+          }).addTo(map);
 
-          const latlngs = [[rider.lat, rider.lng]];
-
-          // Delivery Markers
-          stops.forEach(st => {
-            const pinIcon = L.divIcon({
-              className: 'custom-pin',
-              html: st.seq,
-              iconSize: [32, 32],
-              iconAnchor: [16, 16]
-            });
-
-            const marker = L.marker([st.lat, st.lng], { icon: pinIcon }).addTo(map);
-            marker.bindPopup('<b>Stop #' + st.seq + ' · #' + st.barcode + '</b><br>' + st.name + '<br><small>' + st.address + '</small>');
-            marker.on('click', () => {
-              const payload = JSON.stringify({ type: 'SELECT_STOP', barcode: st.barcode });
-              if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
-                window.ReactNativeWebView.postMessage(payload);
-              } else if (window.parent) {
-                window.parent.postMessage(payload, '*');
-              }
-            });
-
-            latlngs.push([st.lat, st.lng]);
+          map.fitBounds(routeLayer.getBounds(), {
+            paddingTopLeft: [70, 24],
+            paddingBottomRight: [24, 190]
           });
 
-          // Polyline connecting stops
-          if (latlngs.length > 1) {
-            L.polyline(latlngs, { color: '#1f4bd8', weight: 4, opacity: 0.85, dashArray: '6, 8' }).addTo(map);
-            map.fitBounds(latlngs, { padding: [50, 50] });
-          }
-        </script>
-      </body>
-      </html>
-    `;
-  }
-
-  function handleWebViewMessage(event) {
-    try {
-      const data = JSON.parse(event.nativeEvent.data);
-      if (data.type === 'SELECT_STOP') {
-        const found = deliveries.find(d => String(d.barcode) === String(data.barcode));
-        if (found) setSelectedStop(found);
+          const distMiles = (route.distance / 1609.34).toFixed(1);
+          const durMins = Math.round(route.duration / 60);
+          postMessageToApp({
+            type: 'ROUTE_METRICS',
+            distanceMiles: distMiles,
+            durationMins: durMins
+          });
+        }
+      } catch (e) {
+        // Fallback initialLine remains
+      } finally {
+        if (loader) loader.style.display = 'none';
       }
-    } catch {}
+    }
+
+    loadDrivingRoute();
+  </script>
+</body>
+</html>`;
   }
 
-  const selectedIdx = deliveries.findIndex(d => d.barcode === selectedStop?.barcode);
-  const contactPhone = selectedStop?.phone || selectedStop?.contact_number || selectedStop?.mobile;
+  const selIdx = deliveries.findIndex(d => d.barcode === selectedStop?.barcode);
+  const phone = selectedStop?.phone || selectedStop?.contact_number || selectedStop?.mobile;
+
+  // Clean patient presentation
+  const rawName = (selectedStop?.patient_name || '').trim();
+  const displayName = rawName && rawName !== '2, 2 2' ? rawName : `Patient Order #${selectedStop?.barcode || ''}`;
 
   return (
-    <View style={styles.container}>
-      {/* Top Header Floating Card */}
-      <View style={styles.floatingHeader}>
-        <View style={styles.headerTitleRow}>
-          <View>
-            <Text style={styles.mapTitle}>Route Navigation</Text>
-            <Text style={styles.mapSubtitle}>
-              {deliveries.length} {deliveries.length === 1 ? 'stop' : 'stops'} scheduled today
+    <View style={styles.root}>
+      {/* Top Floating Glass Card */}
+      <View style={styles.topBar}>
+        <View style={styles.topBarLeft}>
+          <Text style={styles.routePill}>OPTIMIZED DISPATCH</Text>
+          <View style={styles.routeStatsRow}>
+            <Text style={styles.routeEtaText}>
+              {routeMetrics ? `${routeMetrics.durationMins} min` : 'In Transit'}
+            </Text>
+            <Text style={styles.routeDot}>·</Text>
+            <Text style={styles.routeDistanceText}>
+              {routeMetrics ? `${routeMetrics.distanceMiles} mi` : ''} ({deliveries.length} stops)
             </Text>
           </View>
-          <View style={styles.gpsPill}>
-            <View style={styles.gpsDot} />
-            <Text style={styles.gpsText}>GPS Active</Text>
-          </View>
         </View>
+        <TouchableOpacity
+          style={styles.recenterBtn}
+          onPress={() => setSelectedStop(deliveries[0])}
+          activeOpacity={0.7}
+        >
+          <Ionicons name="navigate" size={15} color="#09090b" />
+        </TouchableOpacity>
       </View>
 
-      {/* Map Container - Web iframe or Native WebView */}
+      {/* Map View */}
       {loading ? (
-        <View style={styles.loaderWrap}>
-          <ActivityIndicator size="large" color="#1f4bd8" />
-          <Text style={styles.loaderText}>Loading interactive map...</Text>
+        <View style={styles.center}>
+          <ActivityIndicator size="small" color="#09090b" />
+          <Text style={styles.loadingText}>Locating stops…</Text>
         </View>
       ) : Platform.OS === 'web' ? (
-        <View style={styles.mapContainer}>
-          <iframe
-            srcDoc={getMapHtml()}
-            style={{ width: '100%', height: '100%', border: 'none' }}
-            title="Route Map"
-          />
-        </View>
+        <iframe
+          srcDoc={getMapHtml()}
+          style={{ flex: 1, width: '100%', height: '100%', border: 'none' }}
+          title="Route Map"
+        />
       ) : (
         <WebView
           ref={webViewRef}
           originWhitelist={['*']}
           source={{ html: getMapHtml() }}
           onMessage={handleWebViewMessage}
-          style={styles.webView}
+          style={{ flex: 1 }}
         />
       )}
 
-      {/* Bottom Stop Summary Sheet */}
-      {selectedStop ? (
-        <View style={styles.bottomCard}>
-          {/* Top Bar with Sequence Switcher */}
-          <View style={styles.stopHeaderRow}>
-            <View style={styles.stopBarcodeRow}>
-              <View style={styles.stopPinBadge}>
-                <Text style={styles.stopPinText}>
-                  {selectedIdx >= 0 ? selectedIdx + 1 : 1}
-                </Text>
+      {/* Luxury Bottom Sheet */}
+      {selectedStop && (
+        <View style={styles.bottomSheet}>
+          {/* Subtle Pull Handle */}
+          <View style={styles.sheetHandle} />
+
+          {/* Stop Header Row */}
+          <View style={styles.sheetHeader}>
+            <View style={styles.sheetHeaderLeft}>
+              <View style={styles.stopBadge}>
+                <Text style={styles.stopBadgeText}>{selIdx + 1}</Text>
               </View>
               <View>
-                <Text style={styles.stopBarcode}>#{selectedStop.barcode}</Text>
-                <Text style={styles.stopStepCounter}>
-                  Stop {selectedIdx + 1} of {deliveries.length}
-                </Text>
+                <Text style={styles.stopSubtitle}>STOP {selIdx + 1} OF {deliveries.length}</Text>
+                <Text style={styles.barcodeText}>#{selectedStop.barcode}</Text>
               </View>
             </View>
 
-            {/* Stop Switcher buttons */}
-            <View style={styles.stopSwitchRow}>
-              <TouchableOpacity
-                style={styles.switchBtn}
-                onPress={handlePrevStop}
-                accessibilityLabel="Previous Stop"
-              >
-                <Ionicons name="chevron-back" size={16} color="#0f172a" />
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.switchBtn}
-                onPress={handleNextStop}
-                accessibilityLabel="Next Stop"
-              >
-                <Ionicons name="chevron-forward" size={16} color="#0f172a" />
-              </TouchableOpacity>
-            </View>
+            {deliveries.length > 1 && (
+              <View style={styles.stepperWrap}>
+                <TouchableOpacity style={styles.stepperBtn} onPress={prevStop} activeOpacity={0.6}>
+                  <Ionicons name="chevron-back" size={15} color="#09090b" />
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.stepperBtn} onPress={nextStop} activeOpacity={0.6}>
+                  <Ionicons name="chevron-forward" size={15} color="#09090b" />
+                </TouchableOpacity>
+              </View>
+            )}
           </View>
 
-          <Text style={styles.stopPatientName}>{selectedStop.patient_name || 'Patient'}</Text>
-          <View style={styles.stopAddressRow}>
-            <Ionicons name="location" size={15} color="#ef4444" />
-            <Text style={styles.stopAddressText} numberOfLines={2}>
-              {selectedStop.full_address || selectedStop.address || 'Address unassigned'}
+          {/* Recipient Details */}
+          <View style={styles.recipientSection}>
+            <Text style={styles.recipientName}>{displayName}</Text>
+            <Text style={styles.recipientAddress} numberOfLines={2}>
+              {selectedStop.full_address || selectedStop.address || 'Address pending'}
             </Text>
           </View>
 
-          {/* Action Buttons */}
-          <View style={styles.stopActionsRow}>
-            {contactPhone ? (
+          {/* Action Row */}
+          <View style={styles.actionRow}>
+            {phone && (
               <TouchableOpacity
-                style={styles.btnPhone}
-                onPress={() => Linking.openURL(`tel:${contactPhone}`)}
+                style={styles.callIconBtn}
+                onPress={() => Linking.openURL(`tel:${phone}`)}
+                activeOpacity={0.7}
               >
-                <Ionicons name="call" size={16} color="#0f172a" />
-                <Text style={styles.btnPhoneText}>Call</Text>
+                <Ionicons name="call" size={15} color="#09090b" />
               </TouchableOpacity>
-            ) : null}
+            )}
 
             <TouchableOpacity
-              style={styles.btnNavigate}
+              style={styles.navBtn}
               onPress={() => openExternalNavigation(selectedStop)}
+              activeOpacity={0.7}
             >
-              <Ionicons name="navigate" size={16} color="#ffffff" />
-              <Text style={styles.btnNavigateText}>Directions</Text>
+              <Ionicons name="navigate-outline" size={15} color="#09090b" />
+              <Text style={styles.navBtnText}>Directions</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={styles.btnPod}
+              style={styles.deliverBtn}
               onPress={() => navigation.navigate('Receiving', { barcode: selectedStop.barcode })}
+              activeOpacity={0.88}
             >
-              <Ionicons name="shield-checkmark" size={16} color="#ffffff" />
-              <Text style={styles.btnPodText}>Deliver (POD)</Text>
+              <Text style={styles.deliverBtnText}>Deliver</Text>
+              <Ionicons name="arrow-forward" size={14} color="#ffffff" />
             </TouchableOpacity>
           </View>
         </View>
-      ) : null}
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  root: {
     flex: 1,
     backgroundColor: '#ffffff',
   },
-  floatingHeader: {
+
+  // Top Floating Glass Card
+  topBar: {
     position: 'absolute',
-    top: Platform.OS === 'ios' ? 50 : 20,
-    left: 16,
-    right: 16,
+    top: 10,
+    left: 12,
+    right: 12,
     zIndex: 10,
-    backgroundColor: '#ffffff',
-    borderRadius: 14,
-    padding: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    borderRadius: 18,
+    paddingHorizontal: 15,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 0, 0, 0.08)',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 10,
-    elevation: 6,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
+    shadowOpacity: 0.06,
+    shadowRadius: 14,
+    elevation: 3,
   },
-  headerTitleRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  mapTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#0f172a',
-  },
-  mapSubtitle: {
-    fontSize: 12,
-    color: '#64748b',
-    marginTop: 2,
-    fontWeight: '600',
-  },
-  gpsPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#ecfdf5',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: '#a7f3d0',
-  },
-  gpsDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#10b981',
-  },
-  gpsText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#065f46',
-  },
-  loaderWrap: {
+  topBarLeft: {
     flex: 1,
+  },
+  routePill: {
+    fontSize: 8.5,
+    fontWeight: '800',
+    color: '#71717a',
+    letterSpacing: 0.7,
+  },
+  routeStatsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 2,
+  },
+  routeEtaText: {
+    fontSize: 14.5,
+    fontWeight: '800',
+    color: '#09090b',
+    letterSpacing: -0.3,
+  },
+  routeDot: {
+    fontSize: 12,
+    color: '#a1a1aa',
+  },
+  routeDistanceText: {
+    fontSize: 12.5,
+    color: '#71717a',
+    fontWeight: '500',
+  },
+  recenterBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#f4f4f5',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  loaderText: {
-    marginTop: 10,
-    fontSize: 13,
-    color: '#64748b',
-    fontWeight: '600',
-  },
-  webView: {
+
+  // Loading
+  center: {
     flex: 1,
-  },
-  bottomCard: {
-    position: 'absolute',
-    bottom: 20,
-    left: 16,
-    right: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
     backgroundColor: '#ffffff',
-    borderRadius: 18,
-    padding: 18,
+  },
+  loadingText: {
+    fontSize: 12,
+    color: '#71717a',
+    fontWeight: '500',
+  },
+
+  // Luxury Bottom Sheet
+  bottomSheet: {
+    position: 'absolute',
+    bottom: 12,
+    left: 12,
+    right: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    borderRadius: 22,
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 15,
+    borderWidth: 1,
+    borderColor: 'rgba(0, 0, 0, 0.08)',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.15,
-    shadowRadius: 15,
-    elevation: 8,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
+    shadowOpacity: 0.08,
+    shadowRadius: 20,
+    elevation: 4,
   },
-  stopHeaderRow: {
+  sheetHandle: {
+    width: 34,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#e4e4e7',
+    alignSelf: 'center',
+    marginBottom: 10,
+  },
+  sheetHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 8,
   },
-  stopBarcodeRow: {
+  sheetHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+  },
+  stopBadge: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#09090b',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stopBadgeText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#ffffff',
+  },
+  stopSubtitle: {
+    fontSize: 8.5,
+    fontWeight: '800',
+    color: '#71717a',
+    letterSpacing: 0.6,
+  },
+  barcodeText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#09090b',
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    marginTop: 1,
+  },
+  stepperWrap: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  stepperBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    backgroundColor: '#f4f4f5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  recipientSection: {
+    marginBottom: 12,
+  },
+  recipientName: {
+    fontSize: 15.5,
+    fontWeight: '700',
+    color: '#09090b',
+    letterSpacing: -0.2,
+    marginBottom: 2,
+  },
+  recipientAddress: {
+    fontSize: 12,
+    color: '#71717a',
+    lineHeight: 16,
+    fontWeight: '400',
+  },
+
+  actionRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  stopPinBadge: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: '#1f4bd8',
+  callIconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 11,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e4e4e7',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stopPinText: {
-    color: '#ffffff',
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  stopBarcode: {
-    fontSize: 14,
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
-    fontWeight: '750',
-    color: '#0f172a',
-  },
-  stopRouteBadge: {
-    backgroundColor: '#eff6ff',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 999,
-  },
-  stopRouteText: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: '#1d4ed8',
-  },
-  stopPatientName: {
-    fontSize: 16,
-    fontWeight: '750',
-    color: '#0f172a',
-    marginBottom: 4,
-  },
-  stopAddressRow: {
+  navBtn: {
+    flex: 1,
+    height: 40,
+    borderRadius: 11,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e4e4e7',
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 4,
-    marginBottom: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
   },
-  stopAddressText: {
+  navBtnText: {
     fontSize: 12.5,
-    color: '#475569',
-    flex: 1,
-    lineHeight: 17,
-  },
-  stopActionsRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  mapContainer: {
-    flex: 1,
-    width: '100%',
-    height: '100%',
-  },
-  stopStepCounter: {
-    fontSize: 11,
-    color: '#64748b',
     fontWeight: '600',
-    marginTop: 1,
+    color: '#09090b',
   },
-  stopSwitchRow: {
+  deliverBtn: {
+    flex: 1.2,
+    height: 40,
+    borderRadius: 11,
+    backgroundColor: '#09090b',
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 6,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 6,
+    elevation: 2,
   },
-  switchBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: '#f1f5f9',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  btnPhone: {
-    width: 64,
-    height: 44,
-    borderRadius: 10,
-    backgroundColor: '#eff6ff',
-    borderWidth: 1,
-    borderColor: '#bfdbfe',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-  },
-  btnPhoneText: {
-    color: '#1d4ed8',
+  deliverBtnText: {
     fontSize: 12.5,
     fontWeight: '700',
-  },
-  btnNavigate: {
-    flex: 1,
-    height: 44,
-    borderRadius: 10,
-    backgroundColor: '#0f172a',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  btnNavigateText: {
     color: '#ffffff',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  btnPod: {
-    flex: 1.2,
-    height: 44,
-    borderRadius: 10,
-    backgroundColor: '#1f4bd8',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  btnPodText: {
-    color: '#ffffff',
-    fontSize: 13,
-    fontWeight: '750',
   },
 });

@@ -20,199 +20,120 @@ export default function ReceivingScreen({ navigation, route }) {
   const { user } = useAuth();
   const barcode = route?.params?.barcode;
 
-  const [delivery, setDelivery] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [cancelling, setCancelling] = useState(false);
+  const [delivery, setDelivery]         = useState(null);
+  const [loading, setLoading]           = useState(true);
+  const [submitting, setSubmitting]     = useState(false);
+  const [cancelling, setCancelling]     = useState(false);
 
-  // Proof state
-  const [photoUri, setPhotoUri] = useState(null);
-  const [photoBase64, setPhotoBase64] = useState(null);
-  const [signatureDataUrl, setSignatureDataUrl] = useState(null);
-  const [sigIsEmpty, setSigIsEmpty] = useState(true);
+  const [photoUri, setPhotoUri]         = useState(null);
+  const [photoBase64, setPhotoBase64]   = useState(null);
+  const [signatureData, setSignature]   = useState(null);
+  const [sigEmpty, setSigEmpty]         = useState(true);
 
-  const sigWebViewRef = useRef(null);
+  const sigRef = useRef(null);
 
-  // Fetch delivery details
   useEffect(() => {
-    async function fetchDetail() {
+    async function load() {
       if (!barcode) return;
       setLoading(true);
       try {
         const res = await apiRequest(`/api/delivery_detail.php?barcode=${barcode}`);
-        if (res.status === 'success' && res.data) {
-          setDelivery(res.data);
-        } else {
-          Alert.alert('Error', res.message || 'Delivery details not found.');
-        }
+        if (res.status === 'success' && res.data) setDelivery(res.data);
+        else Alert.alert('Error', res.message || 'Could not load delivery.');
       } catch (err) {
-        Alert.alert('Connection Error', err.message || 'Failed to fetch details.');
+        Alert.alert('Error', err.message || 'Network error.');
       } finally {
         setLoading(false);
       }
     }
-    fetchDetail();
+    load();
   }, [barcode]);
 
-  // Web message listener for signature
+  // Web message listener (signature)
   useEffect(() => {
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      const handleSigWebMsg = (e) => {
+      const handler = (e) => {
         try {
           const msg = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
-          if (msg && msg.type === 'SIG_CHANGE') {
-            setSigIsEmpty(msg.empty);
-            setSignatureDataUrl(msg.data);
-          }
+          if (msg?.type === 'SIG_CHANGE') { setSigEmpty(msg.empty); setSignature(msg.data); }
         } catch {}
       };
-      window.addEventListener('message', handleSigWebMsg);
-      return () => window.removeEventListener('message', handleSigWebMsg);
+      window.addEventListener('message', handler);
+      return () => window.removeEventListener('message', handler);
     }
   }, []);
 
-  // 1. Photo Capture with Camera
-  async function handleTakeCamera() {
+  async function takeCamera() {
     try {
       const { status } = await ImagePicker.requestCameraPermissionsAsync();
       if (status !== 'granted') {
-        if (Platform.OS === 'web') {
-          return handlePickGallery();
-        }
-        Alert.alert('Camera Permission', 'Please allow camera permission to take delivery photos.');
-        return;
+        if (Platform.OS === 'web') return pickGallery();
+        Alert.alert('Permission', 'Camera access required.'); return;
       }
-
-      const result = await ImagePicker.launchCameraAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: true,
-        quality: 0.7,
-        base64: true,
-      });
-
-      if (!result.canceled && result.assets && result.assets[0]) {
-        setPhotoUri(result.assets[0].uri);
-        setPhotoBase64(result.assets[0].base64);
-      }
-    } catch (err) {
-      if (Platform.OS === 'web') {
-        handlePickGallery();
-      } else {
-        Alert.alert('Camera Error', err.message || 'Could not open camera.');
-      }
-    }
+      const r = await ImagePicker.launchCameraAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, allowsEditing: true, quality: 0.7, base64: true });
+      if (!r.canceled && r.assets?.[0]) { setPhotoUri(r.assets[0].uri); setPhotoBase64(r.assets[0].base64); }
+    } catch { if (Platform.OS === 'web') pickGallery(); }
   }
 
-  // 2. Photo Pick from Gallery
-  async function handlePickGallery() {
+  async function pickGallery() {
     try {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: true,
-        quality: 0.7,
-        base64: true,
-      });
-
-      if (!result.canceled && result.assets && result.assets[0]) {
-        setPhotoUri(result.assets[0].uri);
-        setPhotoBase64(result.assets[0].base64);
-      }
-    } catch (err) {
-      Alert.alert('Gallery Error', err.message || 'Could not pick image.');
-    }
+      const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, allowsEditing: true, quality: 0.7, base64: true });
+      if (!r.canceled && r.assets?.[0]) { setPhotoUri(r.assets[0].uri); setPhotoBase64(r.assets[0].base64); }
+    } catch (err) { Alert.alert('Error', err.message); }
   }
 
-  // Clear Signature Canvas
   function clearSignature() {
-    if (sigWebViewRef.current) {
+    if (sigRef.current) {
       try {
-        sigWebViewRef.current.injectJavaScript(`
-          if (window.sigPad) { window.sigPad.clear(); }
-          if (window.ReactNativeWebView) {
-            window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'SIG_CHANGE', empty: true, data: null }));
-          }
+        sigRef.current.injectJavaScript(`
+          if(window.sigPad){window.sigPad.clear();}
+          const p=JSON.stringify({type:'SIG_CHANGE',empty:true,data:null});
+          if(window.ReactNativeWebView)window.ReactNativeWebView.postMessage(p);
           true;
         `);
       } catch {}
     }
-    if (Platform.OS === 'web' && typeof document !== 'undefined') {
-      try {
-        const frame = document.getElementById('signatureFrame');
-        if (frame && frame.contentWindow && frame.contentWindow.sigPad) {
-          frame.contentWindow.sigPad.clear();
-        }
-      } catch {}
-    }
-    setSignatureDataUrl(null);
-    setSigIsEmpty(true);
+    setSignature(null);
+    setSigEmpty(true);
   }
 
-  // Signature HTML5 Canvas in WebView
-  const signatureHtml = `
-    <!DOCTYPE html>
-    <html>
-    <head>
-      <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-      <script src="https://cdn.jsdelivr.net/npm/signature_pad@4.1.7/dist/signature_pad.umd.min.js"></script>
-      <style>
-        body, html { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#ffffff; }
-        #canvas { width:100%; height:100%; touch-action:none; display:block; cursor: crosshair; }
-      </style>
-    </head>
-    <body>
-      <canvas id="canvas"></canvas>
-      <script>
-        const canvas = document.getElementById('canvas');
-        function resize() {
-          const ratio = Math.max(window.devicePixelRatio || 1, 1);
-          canvas.width = canvas.offsetWidth * ratio;
-          canvas.height = canvas.offsetHeight * ratio;
-          canvas.getContext('2d').scale(ratio, ratio);
-        }
-        window.addEventListener('resize', resize);
-        resize();
+  const signatureHtml = `<!DOCTYPE html><html><head>
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+    <script src="https://cdn.jsdelivr.net/npm/signature_pad@4.1.7/dist/signature_pad.umd.min.js"></script>
+    <style>
+      *{margin:0;padding:0;box-sizing:border-box;}
+      body,html{width:100%;height:100%;background:#fafafa;overflow:hidden;}
+      canvas{width:100%;height:100%;touch-action:none;display:block;cursor:crosshair;}
+    </style>
+  </head><body>
+    <canvas id="c"></canvas>
+    <script>
+      const c=document.getElementById('c');
+      function resize(){const r=Math.max(window.devicePixelRatio||1,1);c.width=c.offsetWidth*r;c.height=c.offsetHeight*r;c.getContext('2d').scale(r,r);}
+      window.addEventListener('resize',resize);resize();
+      window.sigPad=new SignaturePad(c,{backgroundColor:'rgba(0,0,0,0)',penColor:'#0a0a0f',minWidth:1.5,maxWidth:3});
+      window.sigPad.addEventListener('endStroke',()=>{
+        const e=window.sigPad.isEmpty();
+        const d=e?null:window.sigPad.toDataURL('image/png');
+        const p=JSON.stringify({type:'SIG_CHANGE',empty:e,data:d});
+        if(window.ReactNativeWebView)window.ReactNativeWebView.postMessage(p);
+        else window.parent.postMessage(p,'*');
+      });
+    </script>
+  </body></html>`;
 
-        window.sigPad = new SignaturePad(canvas, {
-          backgroundColor: 'rgb(255, 255, 255)',
-          penColor: '#0f172a'
-        });
-
-        window.sigPad.addEventListener('endStroke', () => {
-          const isEmpty = window.sigPad.isEmpty();
-          const dataUrl = isEmpty ? null : window.sigPad.toDataURL('image/png');
-          const payload = JSON.stringify({
-            type: 'SIG_CHANGE',
-            empty: isEmpty,
-            data: dataUrl
-          });
-          if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
-            window.ReactNativeWebView.postMessage(payload);
-          } else if (window.parent) {
-            window.parent.postMessage(payload, '*');
-          }
-        });
-      </script>
-    </body>
-    </html>
-  `;
-
-  function handleSigWebViewMessage(event) {
+  function handleSigMessage(e) {
     try {
-      const msg = JSON.parse(event.nativeEvent.data);
-      if (msg.type === 'SIG_CHANGE') {
-        setSigIsEmpty(msg.empty);
-        setSignatureDataUrl(msg.data);
-      }
+      const m = JSON.parse(e.nativeEvent.data);
+      if (m.type === 'SIG_CHANGE') { setSigEmpty(m.empty); setSignature(m.data); }
     } catch {}
   }
 
-  // Submit Receive (POD)
-  async function handleConfirmReceive() {
-    if (!photoBase64 && (!signatureDataUrl || sigIsEmpty)) {
-      Alert.alert('Proof Required', 'Please capture a delivery photo and/or obtain the recipient signature.');
+  async function submit() {
+    if (!photoBase64 && (!signatureData || sigEmpty)) {
+      Alert.alert('Proof Required', 'Please add a photo or signature before confirming.');
       return;
     }
-
     setSubmitting(true);
     try {
       const res = await apiRequest('/api/receive.php', {
@@ -222,94 +143,77 @@ export default function ReceivingScreen({ navigation, route }) {
           rider_id: user?.id,
           acc_no: user?.acc_no,
           photo_base64: photoBase64 ? `data:image/jpeg;base64,${photoBase64}` : null,
-          signature_data_url: signatureDataUrl,
+          signature_data_url: signatureData,
         },
       });
-
       if (res.status === 'success') {
-        Alert.alert(
-          'Delivery Completed ✅',
-          `Barcode #${barcode} has been marked as DELIVERED successfully.`,
-          [{ text: 'Return to Deliveries', onPress: () => navigation.navigate('Deliveries') }]
-        );
+        Alert.alert('Delivered ✓', `Stop #${barcode} marked as delivered.`, [
+          { text: 'Done', onPress: () => navigation.navigate('Deliveries') },
+        ]);
       } else {
-        Alert.alert('Submission Error', res.message || 'Failed to complete delivery.');
+        Alert.alert('Error', res.message || 'Submission failed.');
       }
     } catch (err) {
-      Alert.alert('Submission Error', err.message || 'Network error.');
+      Alert.alert('Error', err.message || 'Network error.');
     } finally {
       setSubmitting(false);
     }
   }
 
-  // Cancel Delivery
-  function handleCancelDelivery() {
-    Alert.alert(
-      'Cancel Delivery?',
-      'This will revert this item status back to PENDING and unassign it from your route.',
-      [
-        { text: 'Keep Delivery', style: 'cancel' },
-        {
-          text: 'Yes, Cancel',
-          style: 'destructive',
-          onPress: async () => {
-            setCancelling(true);
-            try {
-              const res = await apiRequest('/api/cancel.php', {
-                method: 'POST',
-                body: { barcode },
-              });
-              if (res.status === 'success') {
-                Alert.alert('Cancelled', 'Delivery reverted to PENDING.', [
-                  { text: 'OK', onPress: () => navigation.navigate('Deliveries') },
-                ]);
-              } else {
-                Alert.alert('Error', res.message || 'Could not cancel.');
-              }
-            } catch (err) {
-              Alert.alert('Error', err.message || 'Network error.');
-            } finally {
-              setCancelling(false);
+  function cancelDelivery() {
+    Alert.alert('Cancel Delivery', 'This will revert the item to PENDING status.', [
+      { text: 'Keep', style: 'cancel' },
+      {
+        text: 'Yes, Cancel',
+        style: 'destructive',
+        onPress: async () => {
+          setCancelling(true);
+          try {
+            const res = await apiRequest('/api/cancel.php', { method: 'POST', body: { barcode } });
+            if (res.status === 'success') {
+              Alert.alert('Cancelled', 'Delivery reverted to PENDING.', [
+                { text: 'OK', onPress: () => navigation.navigate('Deliveries') },
+              ]);
+            } else {
+              Alert.alert('Error', res.message || 'Could not cancel.');
             }
-          },
+          } catch (err) {
+            Alert.alert('Error', err.message);
+          } finally {
+            setCancelling(false);
+          }
         },
-      ]
-    );
+      },
+    ]);
   }
 
   if (loading) {
     return (
-      <View style={styles.centerWrap}>
-        <ActivityIndicator size="large" color="#1f4bd8" />
-        <Text style={styles.loadingText}>Loading delivery details...</Text>
+      <View style={styles.center}>
+        <ActivityIndicator size="large" color="#3a3af4" />
       </View>
     );
   }
 
-  const isDelivered = (delivery?.status || '').toUpperCase() === 'DELIVERED';
+  const isDone = (delivery?.status || '').toUpperCase() === 'DELIVERED';
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent}>
-      {/* Top Bar Navigation */}
-      <View style={styles.navRow}>
+    <ScrollView style={styles.root} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+
+      {/* Nav bar */}
+      <View style={styles.navBar}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={20} color="#0f172a" />
-          <Text style={styles.backBtnText}>Back</Text>
+          <Ionicons name="chevron-back" size={20} color="#0a0a0f" />
         </TouchableOpacity>
-
-        <View style={styles.barcodeHeaderPill}>
-          <Ionicons name="barcode-outline" size={16} color="#0f172a" />
-          <Text style={styles.barcodeHeaderText}>#{barcode}</Text>
-        </View>
-
-        {!isDelivered && (
+        <Text style={styles.navTitle}>#{barcode}</Text>
+        {!isDone && (
           <TouchableOpacity
             style={styles.cancelBtn}
-            onPress={handleCancelDelivery}
+            onPress={cancelDelivery}
             disabled={cancelling}
           >
             {cancelling ? (
-              <ActivityIndicator size="small" color="#dc2626" />
+              <ActivityIndicator size="small" color="#ff3b30" />
             ) : (
               <Text style={styles.cancelBtnText}>Cancel</Text>
             )}
@@ -317,559 +221,427 @@ export default function ReceivingScreen({ navigation, route }) {
         )}
       </View>
 
-      {/* Delivery Information Card */}
+      {/* Delivery Info */}
       <View style={styles.card}>
-        <View style={styles.cardHeader}>
-          <Text style={styles.cardTitle}>Delivery Information</Text>
-          <View
-            style={[
-              styles.statusPill,
-              isDelivered ? styles.statusDelivered : styles.statusOnRoute,
-            ]}
-          >
-            <Text
-              style={[
-                styles.statusText,
-                isDelivered ? styles.statusDeliveredText : styles.statusOnRouteText,
-              ]}
-            >
-              {delivery?.status || 'FOR DELIVERY'}
+        <View style={styles.cardLabelRow}>
+          <Text style={styles.cardLabel}>Delivery Info</Text>
+          <View style={[styles.statusPill, isDone ? styles.statusPillDone : styles.statusPillActive]}>
+            <View style={[styles.statusDot, isDone ? styles.statusDotDone : styles.statusDotActive]} />
+            <Text style={[styles.statusText, isDone ? styles.statusTextDone : styles.statusTextActive]}>
+              {isDone ? 'Delivered' : 'Active'}
             </Text>
           </View>
         </View>
 
-        <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>Patient Name</Text>
-          <Text style={styles.infoPatient}>{delivery?.patient_name || 'Patient Info Pending'}</Text>
-        </View>
+        <Text style={styles.infoName}>{delivery?.patient_name || '—'}</Text>
 
         <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>Delivery Address</Text>
-          <View style={styles.addressWithPin}>
-            <Ionicons name="location" size={16} color="#ef4444" style={{ marginTop: 2 }} />
-            <Text style={styles.infoAddress}>
-              {delivery?.full_address || delivery?.address || 'Address unassigned'}
-            </Text>
-          </View>
+          <Ionicons name="location-sharp" size={13} color="#aeaeb2" />
+          <Text style={styles.infoVal}>
+            {delivery?.full_address || delivery?.address || 'No address'}
+          </Text>
         </View>
 
-        <View style={styles.metaGrid}>
-          <View style={styles.metaItem}>
-            <Text style={styles.metaLabel}>Route</Text>
-            <Text style={styles.metaVal}>{delivery?.route || 'Standard'}</Text>
-          </View>
-          <View style={styles.metaItem}>
-            <Text style={styles.metaLabel}>Delivered By</Text>
-            <Text style={styles.metaVal}>{delivery?.delivered_by || user?.username || '—'}</Text>
-          </View>
-          <View style={styles.metaItem}>
-            <Text style={styles.metaLabel}>Deliver Date</Text>
-            <Text style={styles.metaVal}>{delivery?.deliver_date || 'Today'}</Text>
-          </View>
+        <View style={styles.infoGrid}>
+          {[
+            { label: 'Route', val: delivery?.route || 'Standard' },
+            { label: 'Driver', val: delivery?.delivered_by || user?.username || '—' },
+            { label: 'Date', val: delivery?.deliver_date || 'Today' },
+          ].map((item, i) => (
+            <View key={i} style={styles.infoGridItem}>
+              <Text style={styles.infoGridLabel}>{item.label}</Text>
+              <Text style={styles.infoGridVal}>{item.val}</Text>
+            </View>
+          ))}
         </View>
 
         {delivery?.note ? (
           <View style={styles.noteBox}>
-            <Text style={styles.noteTitle}>Note:</Text>
-            <Text style={styles.noteContent}>{delivery.note}</Text>
+            <Ionicons name="document-text-outline" size={13} color="#6e6e73" />
+            <Text style={styles.noteText}>{delivery.note}</Text>
           </View>
         ) : null}
       </View>
 
-      {/* Proof of Delivery Section */}
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>Proof of Delivery (POD)</Text>
-        <Text style={styles.cardSub}>Capture photo and recipient signature</Text>
+      {/* POD Section */}
+      {!isDone && (
+        <View style={styles.card}>
+          <Text style={styles.cardLabel}>Proof of Delivery</Text>
+          <Text style={styles.cardDesc}>Photo + signature required to confirm</Text>
 
-        {/* Step 1: Photo Capture */}
-        <View style={styles.podSection}>
-          <View style={styles.stepHeader}>
-            <View style={styles.stepNum}>
-              <Text style={styles.stepNumText}>1</Text>
+          {/* Step 1: Photo */}
+          <View style={styles.stepSection}>
+            <View style={styles.stepHeader}>
+              <View style={styles.stepBadge}><Text style={styles.stepNum}>1</Text></View>
+              <Text style={styles.stepTitle}>Delivery Photo</Text>
             </View>
-            <Text style={styles.stepTitle}>Delivery Photo</Text>
-          </View>
 
-          <View style={styles.photoContainer}>
             {photoUri ? (
-              <View style={styles.previewWrap}>
-                <Image source={{ uri: photoUri }} style={styles.previewImg} />
+              <View style={styles.photoPreviewWrap}>
+                <Image source={{ uri: photoUri }} style={styles.photoPreview} />
                 <TouchableOpacity
-                  style={styles.clearPhotoBtn}
-                  onPress={() => {
-                    setPhotoUri(null);
-                    setPhotoBase64(null);
-                  }}
+                  style={styles.photoRemoveBtn}
+                  onPress={() => { setPhotoUri(null); setPhotoBase64(null); }}
                 >
-                  <Ionicons name="trash" size={16} color="#ffffff" />
+                  <Ionicons name="close" size={14} color="#fff" />
                 </TouchableOpacity>
               </View>
             ) : (
-              <View style={styles.photoEmptyWrap}>
-                <Ionicons name="camera-outline" size={40} color="#cbd5e1" />
-                <Text style={styles.photoEmptyText}>No photo captured</Text>
+              <View style={styles.photoEmpty}>
+                <Ionicons name="image-outline" size={32} color="#aeaeb2" />
+                <Text style={styles.photoEmptyText}>No photo yet</Text>
               </View>
             )}
 
-            <View style={styles.photoActions}>
-              <TouchableOpacity style={styles.photoBtn} onPress={handleTakeCamera}>
-                <Ionicons name="camera" size={16} color="#1f4bd8" />
-                <Text style={styles.photoBtnText}>Take Photo</Text>
+            <View style={styles.photoBtns}>
+              <TouchableOpacity style={styles.photoBtn} onPress={takeCamera}>
+                <Ionicons name="camera-outline" size={16} color="#0a0a0f" />
+                <Text style={styles.photoBtnText}>Camera</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.photoBtn} onPress={handlePickGallery}>
-                <Ionicons name="images" size={16} color="#1f4bd8" />
+              <TouchableOpacity style={styles.photoBtn} onPress={pickGallery}>
+                <Ionicons name="images-outline" size={16} color="#0a0a0f" />
                 <Text style={styles.photoBtnText}>Gallery</Text>
               </TouchableOpacity>
             </View>
           </View>
-        </View>
 
-        {/* Step 2: Signature Pad */}
-        <View style={styles.podSection}>
-          <View style={styles.stepHeader}>
-            <View style={styles.stepNum}>
-              <Text style={styles.stepNumText}>2</Text>
+          {/* Divider */}
+          <View style={styles.divider} />
+
+          {/* Step 2: Signature */}
+          <View style={styles.stepSection}>
+            <View style={styles.stepHeader}>
+              <View style={styles.stepBadge}><Text style={styles.stepNum}>2</Text></View>
+              <Text style={styles.stepTitle}>Recipient Signature</Text>
+              <TouchableOpacity style={styles.clearSigBtn} onPress={clearSignature}>
+                <Text style={styles.clearSigText}>Clear</Text>
+              </TouchableOpacity>
             </View>
-            <Text style={styles.stepTitle}>Recipient E-Signature</Text>
-            <TouchableOpacity style={styles.clearSigBtn} onPress={clearSignature}>
-              <Ionicons name="eraser-outline" size={14} color="#64748b" />
-              <Text style={styles.clearSigText}>Clear Pad</Text>
-            </TouchableOpacity>
+
+            <View style={styles.sigCanvas}>
+              {Platform.OS === 'web' ? (
+                <iframe
+                  id="sigFrame"
+                  srcDoc={signatureHtml}
+                  style={{ width: '100%', height: '100%', border: 'none' }}
+                  title="Signature"
+                />
+              ) : (
+                <WebView
+                  ref={sigRef}
+                  originWhitelist={['*']}
+                  source={{ html: signatureHtml }}
+                  onMessage={handleSigMessage}
+                  style={{ flex: 1 }}
+                  scrollEnabled={false}
+                />
+              )}
+            </View>
+
+            <Text style={styles.sigHint}>
+              {sigEmpty ? 'Sign on the pad above' : '✓ Signature captured'}
+            </Text>
           </View>
 
-          <View style={styles.sigWrap}>
-            {Platform.OS === 'web' ? (
-              <iframe
-                id="signatureFrame"
-                srcDoc={signatureHtml}
-                style={{ width: '100%', height: '100%', border: 'none' }}
-                title="Signature Pad"
-              />
-            ) : (
-              <WebView
-                ref={sigWebViewRef}
-                originWhitelist={['*']}
-                source={{ html: signatureHtml }}
-                onMessage={handleSigWebViewMessage}
-                style={styles.sigWebView}
-                scrollEnabled={false}
-              />
-            )}
-            <View style={styles.sigBaseline}>
-              <Text style={styles.sigBaselineText}>
-                {signatureDataUrl ? 'Signature Recorded ✓' : 'Sign on screen above'}
-              </Text>
-              <Ionicons
-                name={signatureDataUrl ? 'checkmark-circle' : 'pencil'}
-                size={13}
-                color={signatureDataUrl ? '#059669' : '#94a3b8'}
-              />
-            </View>
-          </View>
-        </View>
-
-        {/* Submit Receive Button */}
-        {!isDelivered ? (
+          {/* Submit */}
           <TouchableOpacity
-            style={[styles.btnReceive, submitting && styles.btnDisabled]}
-            onPress={handleConfirmReceive}
+            style={[styles.submitBtn, submitting && styles.submitBtnLoading]}
+            onPress={submit}
             disabled={submitting}
           >
             {submitting ? (
-              <ActivityIndicator color="#ffffff" />
+              <ActivityIndicator color="#fff" />
             ) : (
               <>
-                <Ionicons name="checkmark-done-circle" size={20} color="#ffffff" />
-                <Text style={styles.btnReceiveText}>CONFIRM & RECEIVE PRODUCT</Text>
+                <Ionicons name="checkmark-circle-outline" size={18} color="#fff" />
+                <Text style={styles.submitBtnText}>Confirm Delivery</Text>
               </>
             )}
           </TouchableOpacity>
-        ) : (
-          <View style={styles.deliveredBanner}>
-            <Ionicons name="checkmark-circle" size={20} color="#059669" />
-            <Text style={styles.deliveredBannerText}>This delivery is already marked as DELIVERED.</Text>
-          </View>
-        )}
-      </View>
+        </View>
+      )}
+
+      {isDone && (
+        <View style={styles.deliveredBanner}>
+          <Ionicons name="checkmark-circle" size={22} color="#34c759" />
+          <Text style={styles.deliveredText}>This delivery is already marked as delivered.</Text>
+        </View>
+      )}
+
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f8fafc',
-  },
-  scrollContent: {
-    padding: 16,
-    paddingBottom: 40,
-    gap: 14,
-  },
-  centerWrap: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  loadingText: {
-    marginTop: 10,
-    color: '#64748b',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  navRow: {
+  root: { flex: 1, backgroundColor: '#f2f2f7' },
+  scroll: { padding: 16, paddingBottom: 48, gap: 12 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f2f2f7' },
+
+  // Nav
+  navBar: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: Platform.OS === 'ios' ? 36 : 10,
-    marginBottom: 4,
+    paddingTop: Platform.OS === 'ios' ? 8 : 10,
+    marginBottom: 8,
   },
   backBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
+    width: 38,
+    height: 38,
+    borderRadius: 12,
     backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    height: 36,
-  },
-  backBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#0f172a',
-  },
-  barcodeHeaderPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    height: 36,
-  },
-  barcodeHeaderText: {
-    fontSize: 13,
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
-    fontWeight: '800',
-    color: '#0f172a',
-  },
-  cancelBtn: {
-    backgroundColor: '#fef2f2',
-    borderWidth: 1,
-    borderColor: '#fecaca',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  navTitle: {
+    flex: 1,
+    textAlign: 'center',
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0a0a0f',
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+  },
+  cancelBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
   },
   cancelBtnText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: '#dc2626',
+    fontSize: 14,
+    color: '#ff3b30',
+    fontWeight: '600',
   },
+
+  // Card
   card: {
     backgroundColor: '#ffffff',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    padding: 18,
-    shadowColor: '#0f172a',
+    borderRadius: 20,
+    padding: 20,
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
-    shadowRadius: 8,
+    shadowRadius: 12,
     elevation: 3,
   },
-  cardHeader: {
+  cardLabelRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 12,
   },
-  cardTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#0f172a',
+  cardLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#6e6e73',
+    textTransform: 'uppercase',
+    letterSpacing: 0.8,
   },
-  cardSub: {
-    fontSize: 12.5,
-    color: '#64748b',
+  cardDesc: {
+    fontSize: 13,
+    color: '#6e6e73',
     marginTop: -8,
-    marginBottom: 14,
+    marginBottom: 16,
   },
+
+  // Status
   statusPill: {
-    paddingHorizontal: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 999,
   },
-  statusOnRoute: {
-    backgroundColor: '#eff6ff',
-    borderWidth: 1,
-    borderColor: '#bfdbfe',
-  },
-  statusDelivered: {
-    backgroundColor: '#ecfdf5',
-    borderWidth: 1,
-    borderColor: '#a7f3d0',
-  },
-  statusText: {
-    fontSize: 11,
-    fontWeight: '750',
-  },
-  statusOnRouteText: {
-    color: '#1e40af',
-  },
-  statusDeliveredText: {
-    color: '#065f46',
+  statusPillActive: { backgroundColor: '#ededfd' },
+  statusPillDone: { backgroundColor: '#edfaf2' },
+  statusDot: { width: 5, height: 5, borderRadius: 999 },
+  statusDotActive: { backgroundColor: '#3a3af4' },
+  statusDotDone: { backgroundColor: '#34c759' },
+  statusText: { fontSize: 11, fontWeight: '700' },
+  statusTextActive: { color: '#3a3af4' },
+  statusTextDone: { color: '#1a7a3a' },
+
+  // Delivery info
+  infoName: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#0a0a0f',
+    marginBottom: 8,
   },
   infoRow: {
-    marginBottom: 12,
-  },
-  infoLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#94a3b8',
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
-    marginBottom: 2,
-  },
-  infoPatient: {
-    fontSize: 15,
-    fontWeight: '750',
-    color: '#0f172a',
-  },
-  addressWithPin: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 4,
+    gap: 5,
+    marginBottom: 14,
   },
-  infoAddress: {
+  infoVal: {
     fontSize: 13,
-    color: '#334155',
+    color: '#6e6e73',
     flex: 1,
     lineHeight: 18,
   },
-  metaGrid: {
+  infoGrid: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    backgroundColor: '#f8fafc',
-    borderRadius: 10,
-    padding: 10,
-    marginTop: 4,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
+    gap: 8,
+    marginBottom: 4,
   },
-  metaItem: {
+  infoGridItem: {
     flex: 1,
+    backgroundColor: '#f2f2f7',
+    borderRadius: 12,
+    padding: 10,
   },
-  metaLabel: {
-    fontSize: 10.5,
-    color: '#94a3b8',
-    fontWeight: '700',
+  infoGridLabel: {
+    fontSize: 10,
+    color: '#aeaeb2',
+    fontWeight: '600',
     textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginBottom: 3,
   },
-  metaVal: {
-    fontSize: 12.5,
-    color: '#0f172a',
+  infoGridVal: {
+    fontSize: 13,
     fontWeight: '700',
-    marginTop: 2,
+    color: '#0a0a0f',
   },
   noteBox: {
-    backgroundColor: '#fffbeb',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#fde68a',
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 6,
+    backgroundColor: '#f8f8fa',
+    borderRadius: 10,
     padding: 10,
-    marginTop: 12,
+    marginTop: 10,
   },
-  noteTitle: {
-    fontSize: 11.5,
-    fontWeight: '750',
-    color: '#b45309',
+  noteText: {
+    fontSize: 13,
+    color: '#6e6e73',
+    flex: 1,
+    lineHeight: 18,
+    fontStyle: 'italic',
   },
-  noteContent: {
-    fontSize: 12.5,
-    color: '#78350f',
-    marginTop: 2,
-  },
-  podSection: {
-    marginBottom: 18,
-  },
+
+  divider: { height: 1, backgroundColor: '#f2f2f7', marginVertical: 16 },
+
+  // Steps
+  stepSection: { gap: 10 },
   stepHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginBottom: 10,
+    marginBottom: 2,
   },
-  stepNum: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: '#1f4bd8',
+  stepBadge: {
+    width: 22,
+    height: 22,
+    borderRadius: 999,
+    backgroundColor: '#0a0a0f',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepNumText: {
-    color: '#ffffff',
-    fontSize: 11,
-    fontWeight: '800',
-  },
-  stepTitle: {
-    fontSize: 13.5,
-    fontWeight: '750',
-    color: '#0f172a',
-    flex: 1,
-  },
+  stepNum: { fontSize: 11, fontWeight: '800', color: '#fff' },
+  stepTitle: { fontSize: 14, fontWeight: '700', color: '#0a0a0f', flex: 1 },
   clearSigBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#f1f5f9',
-    paddingHorizontal: 8,
+    paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 6,
-  },
-  clearSigText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#475569',
-  },
-  photoContainer: {
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: '#cbd5e1',
-    borderRadius: 12,
-    padding: 12,
-    backgroundColor: '#f8fafc',
-  },
-  previewWrap: {
-    position: 'relative',
-    height: 180,
     borderRadius: 8,
+    backgroundColor: '#f2f2f7',
+  },
+  clearSigText: { fontSize: 12, fontWeight: '600', color: '#6e6e73' },
+
+  // Photo
+  photoPreviewWrap: {
+    height: 160,
+    borderRadius: 14,
     overflow: 'hidden',
-    marginBottom: 10,
+    position: 'relative',
   },
-  previewImg: {
-    width: '100%',
-    height: '100%',
-    resizeMode: 'cover',
-  },
-  clearPhotoBtn: {
+  photoPreview: { width: '100%', height: '100%', resizeMode: 'cover' },
+  photoRemoveBtn: {
     position: 'absolute',
     top: 8,
     right: 8,
-    backgroundColor: '#dc2626',
     width: 28,
     height: 28,
-    borderRadius: 14,
+    borderRadius: 999,
+    backgroundColor: 'rgba(0,0,0,0.5)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  photoEmptyWrap: {
+  photoEmpty: {
     height: 120,
+    borderRadius: 14,
+    backgroundColor: '#f2f2f7',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
+    borderWidth: 2,
+    borderColor: '#e5e5ea',
+    borderStyle: 'dashed',
   },
-  photoEmptyText: {
-    fontSize: 12.5,
-    fontWeight: '600',
-    color: '#94a3b8',
-  },
-  photoActions: {
+  photoEmptyText: { fontSize: 13, color: '#aeaeb2', fontWeight: '500' },
+  photoBtns: {
     flexDirection: 'row',
-    gap: 10,
+    gap: 8,
   },
   photoBtn: {
     flex: 1,
-    height: 38,
-    borderRadius: 8,
-    backgroundColor: '#eff6ff',
-    borderWidth: 1,
-    borderColor: '#bfdbfe',
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: '#f2f2f7',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
   },
-  photoBtnText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: '#1f4bd8',
-  },
-  sigWrap: {
-    height: 180,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: '#cbd5e1',
-    borderRadius: 12,
+  photoBtnText: { fontSize: 13, fontWeight: '700', color: '#0a0a0f' },
+
+  // Signature
+  sigCanvas: {
+    height: 160,
+    borderRadius: 14,
     overflow: 'hidden',
-    position: 'relative',
-    backgroundColor: '#ffffff',
+    backgroundColor: '#fafafa',
+    borderWidth: 1.5,
+    borderColor: '#e5e5ea',
   },
-  sigWebView: {
-    flex: 1,
-    backgroundColor: 'transparent',
+  sigHint: {
+    fontSize: 12,
+    color: '#aeaeb2',
+    textAlign: 'center',
+    fontWeight: '500',
   },
-  sigBaseline: {
-    position: 'absolute',
-    bottom: 8,
-    left: 12,
-    right: 12,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
-    paddingTop: 4,
-    pointerEvents: 'none',
-  },
-  sigBaselineText: {
-    fontSize: 10.5,
-    color: '#cbd5e1',
-  },
-  btnReceive: {
-    backgroundColor: '#1f4bd8',
-    height: 48,
-    borderRadius: 12,
+
+  // Submit
+  submitBtn: {
+    height: 52,
+    borderRadius: 14,
+    backgroundColor: '#0a0a0f',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    shadowColor: '#1f4bd8',
+    marginTop: 8,
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 4,
+    shadowOpacity: 0.2,
+    shadowRadius: 12,
+    elevation: 6,
   },
-  btnDisabled: {
-    backgroundColor: '#94a3b8',
-    shadowOpacity: 0,
-    elevation: 0,
-  },
-  btnReceiveText: {
-    color: '#ffffff',
-    fontSize: 13.5,
-    fontWeight: '800',
-    letterSpacing: 0.5,
-  },
+  submitBtnLoading: { opacity: 0.7 },
+  submitBtnText: { fontSize: 15, fontWeight: '700', color: '#fff' },
+
+  // Delivered
   deliveredBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#ecfdf5',
-    padding: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#a7f3d0',
+    gap: 10,
+    backgroundColor: '#edfaf2',
+    borderRadius: 16,
+    padding: 16,
   },
-  deliveredBannerText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#065f46',
-    flex: 1,
-  },
+  deliveredText: { fontSize: 14, color: '#1a7a3a', fontWeight: '600', flex: 1 },
 });

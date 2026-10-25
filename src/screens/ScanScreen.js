@@ -24,44 +24,25 @@ export default function ScanScreen({ navigation }) {
   const [scanned, setScanned] = useState(false);
   const [loading, setLoading] = useState(false);
   const [torch, setTorch] = useState(false);
-
-  // Manual modal
   const [manualModal, setManualModal] = useState(false);
   const [manualCode, setManualCode] = useState('');
-
-  // Scanned item popup card
   const [scannedItem, setScannedItem] = useState(null);
 
-  // Animated laser line
   const [laserAnim] = useState(new Animated.Value(0));
 
   useEffect(() => {
     Animated.loop(
       Animated.sequence([
-        Animated.timing(laserAnim, {
-          toValue: 1,
-          duration: 1800,
-          easing: Easing.inOut(Easing.quad),
-          useNativeDriver: true,
-        }),
-        Animated.timing(laserAnim, {
-          toValue: 0,
-          duration: 1800,
-          easing: Easing.inOut(Easing.quad),
-          useNativeDriver: true,
-        }),
+        Animated.timing(laserAnim, { toValue: 1, duration: 2000, easing: Easing.inOut(Easing.sine), useNativeDriver: true }),
+        Animated.timing(laserAnim, { toValue: 0, duration: 2000, easing: Easing.inOut(Easing.sine), useNativeDriver: true }),
       ])
     ).start();
-  }, [laserAnim]);
+  }, []);
 
   async function handleBarcodeScanned({ data }) {
     if (scanned || loading || !data) return;
     setScanned(true);
-
-    try {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch {}
-
+    try { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); } catch {}
     processBarcode(data.trim());
   }
 
@@ -70,24 +51,17 @@ export default function ScanScreen({ navigation }) {
     try {
       const res = await apiRequest('/api/scan_barcode.php', {
         method: 'POST',
-        body: {
-          barcode: code,
-          rider_id: user?.id,
-          acc_no: user?.acc_no,
-        },
+        body: { barcode: code, rider_id: user?.id, acc_no: user?.acc_no },
       });
-
       if (res.status === 'success' && res.data) {
         setScannedItem(res.data);
       } else {
-        Alert.alert('Scan Result', res.message || `Barcode ${code} not found.`, [
-          { text: 'OK', onPress: () => setScanned(false) },
+        Alert.alert('Not Found', res.message || `Barcode #${code} not found.`, [
+          { text: 'Retry', onPress: () => setScanned(false) },
         ]);
       }
     } catch (err) {
-      Alert.alert('Error', err.message || 'Failed to lookup barcode.', [
-        { text: 'OK', onPress: () => setScanned(false) },
-      ]);
+      Alert.alert('Error', err.message, [{ text: 'OK', onPress: () => setScanned(false) }]);
     } finally {
       setLoading(false);
     }
@@ -103,106 +77,77 @@ export default function ScanScreen({ navigation }) {
   }
 
   const isWeb = Platform.OS === 'web';
+  const laserY = laserAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 190] });
 
-  const laserTranslate = laserAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, 200],
-  });
-
-  // Render scanner viewport content
-  const renderScannerOverlay = () => (
+  // Scanner overlay content (used both inside CameraView and in web container)
+  const scannerContent = (
     <>
-      {/* Top Controls Overlay */}
+      {/* Top bar */}
       <View style={styles.topBar}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.screenHeading}>Scan Delivery Barcode</Text>
-          <Text style={styles.screenSub}>
-            {isWeb ? 'Web preview mode: test camera or select sample' : 'Align barcode within target box'}
+        <View style={styles.topBarLeft}>
+          <Text style={styles.topTitle}>Scan Barcode</Text>
+          <Text style={styles.topSub}>
+            {isWeb ? 'Web preview — use sample codes below' : 'Align within the frame'}
           </Text>
         </View>
         {!isWeb && (
           <TouchableOpacity
-            style={[styles.torchBtn, torch && styles.torchBtnActive]}
+            style={[styles.torchBtn, torch && styles.torchBtnOn]}
             onPress={() => setTorch(!torch)}
           >
-            <Ionicons
-              name={torch ? 'flash' : 'flash-outline'}
-              size={20}
-              color={torch ? '#1f4bd8' : '#ffffff'}
-            />
+            <Ionicons name={torch ? 'flash' : 'flash-outline'} size={18} color={torch ? '#ffa800' : '#fff'} />
           </TouchableOpacity>
         )}
       </View>
 
-      {/* Viewfinder Target */}
-      <View style={styles.viewfinderCenter}>
-        <View style={styles.targetBox}>
-          {/* Viewfinder Corners */}
-          <View style={[styles.corner, styles.cornerTL]} />
-          <View style={[styles.corner, styles.cornerTR]} />
-          <View style={[styles.corner, styles.cornerBL]} />
-          <View style={[styles.corner, styles.cornerBR]} />
-
-          {/* Animated Laser Line */}
-          <Animated.View
-            style={[
-              styles.laserLine,
-              { transform: [{ translateY: laserTranslate }] },
-            ]}
-          />
+      {/* Viewfinder */}
+      <View style={styles.viewfinderWrap}>
+        <View style={styles.frame}>
+          <View style={[styles.corner, styles.cTL]} />
+          <View style={[styles.corner, styles.cTR]} />
+          <View style={[styles.corner, styles.cBL]} />
+          <View style={[styles.corner, styles.cBR]} />
+          <Animated.View style={[styles.laser, { transform: [{ translateY: laserY }] }]} />
         </View>
-        <Text style={styles.scanHint}>
-          {isWeb ? 'Web Simulator: Tap a sample or enter barcode' : 'Point camera at the barcode'}
+        <Text style={styles.frameHint}>
+          {isWeb ? 'Tap a sample code to test' : 'Point camera at the barcode'}
         </Text>
 
-        {/* Quick Sample Barcodes (especially handy for Web preview testing) */}
-        <View style={styles.quickSamplesWrap}>
-          <Text style={styles.quickSamplesTitle}>Quick Test Barcodes:</Text>
-          <View style={styles.quickSamplesRow}>
-            {['24000122', '24000121', '24000102'].map(code => (
-              <TouchableOpacity
-                key={code}
-                style={styles.samplePill}
-                onPress={() => {
-                  setScanned(true);
-                  processBarcode(code);
-                }}
-              >
-                <Ionicons name="flash" size={12} color="#1f4bd8" />
-                <Text style={styles.samplePillText}>#{code}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
+        {/* Sample pills — always shown, most helpful in web */}
+        <View style={styles.samplesWrap}>
+          {['24000122', '24000121', '24000102'].map(code => (
+            <TouchableOpacity
+              key={code}
+              style={styles.samplePill}
+              onPress={() => { setScanned(true); processBarcode(code); }}
+            >
+              <Text style={styles.samplePillText}>#{code}</Text>
+            </TouchableOpacity>
+          ))}
         </View>
       </View>
 
-      {/* Bottom Bar Actions */}
+      {/* Bottom */}
       <View style={styles.bottomBar}>
-        <TouchableOpacity
-          style={styles.manualBtn}
-          onPress={() => setManualModal(true)}
-        >
-          <Ionicons name="keypad-outline" size={18} color="#ffffff" />
+        <TouchableOpacity style={styles.manualBtn} onPress={() => setManualModal(true)}>
+          <Ionicons name="keypad-outline" size={17} color="#fff" />
           <Text style={styles.manualBtnText}>Manual Entry</Text>
         </TouchableOpacity>
 
-        {scanned && !scannedItem && (
-          <TouchableOpacity
-            style={styles.rescanBtn}
-            onPress={() => setScanned(false)}
-          >
-            <Ionicons name="refresh-outline" size={18} color="#1f4bd8" />
-            <Text style={styles.rescanBtnText}>Tap to Scan Again</Text>
+        {scanned && !scannedItem && !loading && (
+          <TouchableOpacity style={styles.retryBtn} onPress={() => setScanned(false)}>
+            <Ionicons name="refresh" size={16} color="#0a0a0f" />
+            <Text style={styles.retryBtnText}>Scan Again</Text>
           </TouchableOpacity>
         )}
       </View>
 
-      {/* Loading Indicator */}
+      {/* Loading overlay */}
       {loading && (
         <View style={styles.loadingOverlay}>
           <View style={styles.loadingCard}>
-            <ActivityIndicator size="large" color="#1f4bd8" />
-            <Text style={styles.loadingCardText}>Looking up barcode...</Text>
+            <ActivityIndicator size="large" color="#3a3af4" />
+            <Text style={styles.loadingText}>Looking up barcode…</Text>
           </View>
         </View>
       )}
@@ -210,128 +155,111 @@ export default function ScanScreen({ navigation }) {
   );
 
   return (
-    <View style={styles.container}>
+    <View style={styles.root}>
       {isWeb || !permission?.granted ? (
-        <View style={styles.webScannerContainer}>
-          {renderScannerOverlay()}
+        <View style={styles.webContainer}>
+          {!isWeb && !permission?.granted && (
+            <View style={styles.permissionOverlay}>
+              <View style={styles.permissionCard}>
+                <View style={styles.permIcon}>
+                  <Ionicons name="camera-outline" size={28} color="#0a0a0f" />
+                </View>
+                <Text style={styles.permTitle}>Camera Access</Text>
+                <Text style={styles.permSub}>Required to scan delivery barcodes</Text>
+                <TouchableOpacity style={styles.permBtn} onPress={requestPermission}>
+                  <Text style={styles.permBtnText}>Grant Permission</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+          {scannerContent}
         </View>
       ) : (
         <CameraView
-          style={StyleSheet.absoluteFillObject}
+          style={styles.camera}
           enableTorch={torch}
           barcodeScannerSettings={{
-            barcodeTypes: [
-              'code128',
-              'code39',
-              'ean13',
-              'ean8',
-              'upc_a',
-              'upc_e',
-              'qr',
-            ],
+            barcodeTypes: ['code128', 'code39', 'ean13', 'ean8', 'upc_a', 'upc_e', 'qr'],
           }}
           onBarcodeScanned={scanned ? undefined : handleBarcodeScanned}
         >
-          {renderScannerOverlay()}
+          {scannerContent}
         </CameraView>
       )}
 
       {/* Manual Input Modal */}
       <Modal visible={manualModal} transparent animationType="slide">
-        <View style={styles.modalBg}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Enter Barcode Manually</Text>
-              <TouchableOpacity onPress={() => setManualModal(false)}>
-                <Ionicons name="close" size={22} color="#64748b" />
-              </TouchableOpacity>
-            </View>
-            <TextInput
-              style={styles.modalInput}
-              placeholder="e.g. 24000122"
-              placeholderTextColor="#94a3b8"
-              value={manualCode}
-              onChangeText={setManualCode}
-              autoFocus
-              keyboardType="number-pad"
-            />
-            <TouchableOpacity
-              style={styles.modalSubmitBtn}
-              onPress={handleManualSubmit}
-            >
-              <Text style={styles.modalSubmitText}>LOOKUP BARCODE</Text>
-            </TouchableOpacity>
-          </View>
+        <TouchableOpacity
+          style={styles.modalDrop}
+          activeOpacity={1}
+          onPress={() => setManualModal(false)}
+        />
+        <View style={styles.modalSheet}>
+          <View style={styles.modalHandle} />
+          <Text style={styles.modalTitle}>Enter Barcode</Text>
+          <TextInput
+            style={styles.modalInput}
+            placeholder="e.g. 24000122"
+            placeholderTextColor="#aeaeb2"
+            value={manualCode}
+            onChangeText={setManualCode}
+            autoFocus
+            keyboardType="number-pad"
+          />
+          <TouchableOpacity style={styles.modalBtn} onPress={handleManualSubmit}>
+            <Text style={styles.modalBtnText}>Look Up</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setManualModal(false)}>
+            <Text style={styles.modalCancelText}>Cancel</Text>
+          </TouchableOpacity>
         </View>
       </Modal>
 
-      {/* Scanned Result Modal Sheet */}
-      <Modal visible={!!scannedItem} transparent animationType="fade">
-        <View style={styles.modalBg}>
-          <View style={styles.scannedResultCard}>
-            <View style={styles.resultBadgeRow}>
-              <View style={styles.successBadge}>
-                <Ionicons name="checkmark-circle" size={18} color="#059669" />
-                <Text style={styles.successBadgeText}>Barcode Verified</Text>
-              </View>
-              <TouchableOpacity
-                onPress={() => {
-                  setScannedItem(null);
-                  setScanned(false);
-                }}
-              >
-                <Ionicons name="close-circle" size={24} color="#94a3b8" />
-              </TouchableOpacity>
+      {/* Result Modal */}
+      <Modal visible={!!scannedItem} transparent animationType="slide">
+        <View style={styles.resultOverlay}>
+          <View style={styles.resultSheet}>
+            <View style={styles.resultHandle} />
+
+            <View style={styles.resultCheck}>
+              <Ionicons name="checkmark" size={24} color="#34c759" />
             </View>
+            <Text style={styles.resultVerified}>Barcode Verified</Text>
+            <Text style={styles.resultBarcode}>#{scannedItem?.barcode}</Text>
 
-            <Text style={styles.resultBarcode}>
-              #{scannedItem?.barcode}
-            </Text>
-
-            <View style={styles.resultInfoBlock}>
-              <Text style={styles.resultPatientName}>
-                {scannedItem?.patient_name || 'Patient Name Pending'}
-              </Text>
-              <View style={styles.resultAddressRow}>
-                <Ionicons name="location" size={15} color="#ef4444" />
-                <Text style={styles.resultAddressText} numberOfLines={2}>
-                  {scannedItem?.full_address || scannedItem?.address || 'Address not set'}
+            <View style={styles.resultInfo}>
+              <Text style={styles.resultName}>{scannedItem?.patient_name || 'Patient'}</Text>
+              <View style={styles.resultAddrRow}>
+                <Ionicons name="location-sharp" size={13} color="#aeaeb2" />
+                <Text style={styles.resultAddr} numberOfLines={2}>
+                  {scannedItem?.full_address || scannedItem?.address || '—'}
                 </Text>
               </View>
-              <View style={styles.resultMetaRow}>
-                <Text style={styles.resultRoute}>
-                  Route: {scannedItem?.route || 'Standard'}
-                </Text>
-                <Text style={styles.resultStatus}>
-                  Status: {scannedItem?.status || 'FOR DELIVERY'}
-                </Text>
+              <View style={styles.resultMeta}>
+                <Text style={styles.resultMetaItem}>Route: {scannedItem?.route || 'Standard'}</Text>
+                <Text style={[styles.resultMetaItem, { color: '#3a3af4' }]}>{scannedItem?.status}</Text>
               </View>
             </View>
 
-            <View style={styles.resultActions}>
-              <TouchableOpacity
-                style={styles.btnProceed}
-                onPress={() => {
-                  const bCode = scannedItem.barcode;
-                  setScannedItem(null);
-                  setScanned(false);
-                  navigation.navigate('Receiving', { barcode: bCode });
-                }}
-              >
-                <Ionicons name="shield-checkmark-outline" size={18} color="#ffffff" />
-                <Text style={styles.btnProceedText}>Proceed to Delivery / POD</Text>
-              </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.resultPrimaryBtn}
+              onPress={() => {
+                const bc = scannedItem.barcode;
+                setScannedItem(null);
+                setScanned(false);
+                navigation.navigate('Receiving', { barcode: bc });
+              }}
+            >
+              <Text style={styles.resultPrimaryText}>Deliver / POD</Text>
+              <Ionicons name="arrow-forward" size={15} color="#fff" />
+            </TouchableOpacity>
 
-              <TouchableOpacity
-                style={styles.btnContinueScan}
-                onPress={() => {
-                  setScannedItem(null);
-                  setScanned(false);
-                }}
-              >
-                <Text style={styles.btnContinueText}>Scan Another</Text>
-              </TouchableOpacity>
-            </View>
+            <TouchableOpacity
+              style={styles.resultSecondaryBtn}
+              onPress={() => { setScannedItem(null); setScanned(false); }}
+            >
+              <Text style={styles.resultSecondaryText}>Scan Another</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>
@@ -340,395 +268,325 @@ export default function ScanScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: {
+  root: { flex: 1, backgroundColor: '#000' },
+
+  camera: { flex: 1 },
+
+  webContainer: {
     flex: 1,
-    backgroundColor: '#000000',
+    backgroundColor: '#0a0a0f',
   },
-  centerContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 30,
-    backgroundColor: '#f8fafc',
-  },
-  infoText: {
-    marginTop: 12,
-    fontSize: 14,
-    color: '#64748b',
-    fontWeight: '600',
-  },
-  permissionTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#0f172a',
-    marginTop: 14,
-    marginBottom: 6,
-  },
-  permissionSub: {
-    fontSize: 13,
-    color: '#64748b',
-    textAlign: 'center',
-    lineHeight: 18,
-    marginBottom: 20,
-  },
-  grantBtn: {
-    backgroundColor: '#1f4bd8',
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: 10,
-  },
-  grantBtnText: {
-    color: '#ffffff',
-    fontSize: 14,
-    fontWeight: '700',
-  },
+
+  // Top bar
   topBar: {
     position: 'absolute',
-    top: Platform.OS === 'ios' ? 50 : 20,
+    top: Platform.OS === 'ios' ? 52 : 20,
     left: 20,
     right: 20,
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: 'rgba(15, 23, 42, 0.75)',
-    padding: 14,
-    borderRadius: 14,
+    alignItems: 'flex-start',
+    zIndex: 10,
   },
-  screenHeading: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#ffffff',
+  topBarLeft: { flex: 1, marginRight: 12 },
+  topTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#fff',
+    textShadowColor: 'rgba(0,0,0,0.4)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
   },
-  screenSub: {
-    fontSize: 11.5,
-    color: '#cbd5e1',
+  topSub: {
+    fontSize: 12,
+    color: 'rgba(255,255,255,0.6)',
     marginTop: 2,
+    fontWeight: '500',
   },
   torchBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.15)',
     alignItems: 'center',
     justifyContent: 'center',
+    backdropFilter: 'blur(8px)',
   },
-  torchBtnActive: {
-    backgroundColor: '#ffffff',
+  torchBtnOn: {
+    backgroundColor: 'rgba(255,168,0,0.2)',
   },
-  viewfinderCenter: {
+
+  // Viewfinder
+  viewfinderWrap: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  targetBox: {
-    width: 250,
-    height: 220,
+  frame: {
+    width: 240,
+    height: 200,
     position: 'relative',
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-    borderRadius: 16,
   },
   corner: {
     position: 'absolute',
-    width: 28,
-    height: 28,
-    borderColor: '#3b82f6',
+    width: 24,
+    height: 24,
+    borderColor: '#fff',
   },
-  cornerTL: {
-    top: 0,
-    left: 0,
-    borderTopWidth: 4,
-    borderLeftWidth: 4,
-    borderTopLeftRadius: 16,
-  },
-  cornerTR: {
-    top: 0,
-    right: 0,
-    borderTopWidth: 4,
-    borderRightWidth: 4,
-    borderTopRightRadius: 16,
-  },
-  cornerBL: {
-    bottom: 0,
-    left: 0,
-    borderBottomWidth: 4,
-    borderLeftWidth: 4,
-    borderBottomLeftRadius: 16,
-  },
-  cornerBR: {
-    bottom: 0,
-    right: 0,
-    borderBottomWidth: 4,
-    borderRightWidth: 4,
-    borderBottomRightRadius: 16,
-  },
-  laserLine: {
-    height: 3,
-    backgroundColor: '#38bdf8',
-    width: '100%',
-    shadowColor: '#38bdf8',
+  cTL: { top: 0, left: 0, borderTopWidth: 3, borderLeftWidth: 3, borderTopLeftRadius: 4 },
+  cTR: { top: 0, right: 0, borderTopWidth: 3, borderRightWidth: 3, borderTopRightRadius: 4 },
+  cBL: { bottom: 0, left: 0, borderBottomWidth: 3, borderLeftWidth: 3, borderBottomLeftRadius: 4 },
+  cBR: { bottom: 0, right: 0, borderBottomWidth: 3, borderRightWidth: 3, borderBottomRightRadius: 4 },
+  laser: {
+    position: 'absolute',
+    left: 4,
+    right: 4,
+    height: 2,
+    backgroundColor: '#3a3af4',
+    borderRadius: 999,
+    shadowColor: '#3a3af4',
     shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.9,
+    shadowOpacity: 1,
     shadowRadius: 8,
   },
-  scanHint: {
-    marginTop: 18,
-    color: '#ffffff',
+  frameHint: {
+    marginTop: 20,
+    color: 'rgba(255,255,255,0.6)',
     fontSize: 13,
-    fontWeight: '650',
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-    borderRadius: 999,
+    fontWeight: '500',
   },
-  webScannerContainer: {
-    flex: 1,
-    backgroundColor: '#090d16',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  quickSamplesWrap: {
-    marginTop: 18,
-    alignItems: 'center',
-    gap: 8,
-  },
-  quickSamplesTitle: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: '#94a3b8',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  quickSamplesRow: {
+  samplesWrap: {
     flexDirection: 'row',
     gap: 8,
+    marginTop: 20,
   },
   samplePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#1e293b',
-    borderWidth: 1,
-    borderColor: '#334155',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
   },
   samplePillText: {
     fontSize: 12,
-    fontWeight: '750',
-    color: '#f8fafc',
+    fontWeight: '700',
+    color: '#fff',
     fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
   },
+
+  // Bottom
   bottomBar: {
     position: 'absolute',
-    bottom: 30,
+    bottom: 36,
     left: 20,
     right: 20,
     flexDirection: 'row',
+    gap: 10,
     justifyContent: 'center',
-    gap: 12,
   },
   manualBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(15, 23, 42, 0.85)',
-    paddingHorizontal: 18,
+    gap: 7,
+    paddingHorizontal: 20,
     paddingVertical: 12,
     borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.12)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
+    borderColor: 'rgba(255,255,255,0.18)',
   },
   manualBtnText: {
-    color: '#ffffff',
-    fontSize: 13,
-    fontWeight: '700',
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '600',
   },
-  rescanBtn: {
+  retryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#ffffff',
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
     paddingVertical: 12,
     borderRadius: 999,
+    backgroundColor: '#fff',
   },
-  rescanBtnText: {
-    color: '#1f4bd8',
+  retryBtnText: {
+    color: '#0a0a0f',
     fontSize: 13,
     fontWeight: '700',
   },
+
+  // Loading
   loadingOverlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.6)',
+    backgroundColor: 'rgba(0,0,0,0.65)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   loadingCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
-    padding: 24,
+    backgroundColor: '#fff',
+    borderRadius: 24,
+    padding: 28,
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
+    minWidth: 180,
   },
-  loadingCardText: {
+  loadingText: {
     fontSize: 14,
-    fontWeight: '700',
-    color: '#0f172a',
+    fontWeight: '600',
+    color: '#0a0a0f',
   },
-  modalBg: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    justifyContent: 'flex-end',
-    padding: 20,
-  },
-  modalCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 20,
-    padding: 22,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  modalTitle: {
-    fontSize: 16,
-    fontWeight: '750',
-    color: '#0f172a',
-  },
-  modalInput: {
-    backgroundColor: '#f8fafc',
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    height: 48,
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#0f172a',
-    letterSpacing: 1,
-    marginBottom: 14,
-  },
-  modalSubmitBtn: {
-    backgroundColor: '#1f4bd8',
-    height: 46,
-    borderRadius: 12,
+
+  // Permission overlay
+  permissionOverlay: {
+    position: 'absolute',
+    inset: 0,
+    zIndex: 20,
     alignItems: 'center',
     justifyContent: 'center',
+    padding: 32,
   },
-  modalSubmitText: {
-    color: '#ffffff',
-    fontSize: 14,
-    fontWeight: '750',
-  },
-  scannedResultCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 22,
-    padding: 22,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.2,
-    shadowRadius: 15,
-    elevation: 8,
-  },
-  resultBadgeRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  permissionCard: {
+    backgroundColor: '#fff',
+    borderRadius: 24,
+    padding: 28,
     alignItems: 'center',
+  },
+  permIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 18,
+    backgroundColor: '#f2f2f7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  permTitle: { fontSize: 18, fontWeight: '700', color: '#0a0a0f', marginBottom: 4 },
+  permSub: { fontSize: 13, color: '#6e6e73', textAlign: 'center', marginBottom: 20 },
+  permBtn: {
+    backgroundColor: '#0a0a0f',
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    borderRadius: 12,
+  },
+  permBtnText: { color: '#fff', fontWeight: '700', fontSize: 14 },
+
+  // Manual modal
+  modalDrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+  },
+  modalSheet: {
+    backgroundColor: '#fff',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    padding: 24,
+    paddingBottom: Platform.OS === 'ios' ? 40 : 28,
+  },
+  modalHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#e5e5ea',
+    alignSelf: 'center',
+    marginBottom: 20,
+  },
+  modalTitle: { fontSize: 18, fontWeight: '700', color: '#0a0a0f', marginBottom: 14 },
+  modalInput: {
+    backgroundColor: '#f2f2f7',
+    borderRadius: 14,
+    paddingHorizontal: 16,
+    height: 52,
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#0a0a0f',
+    letterSpacing: 2,
+    marginBottom: 14,
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+  },
+  modalBtn: {
+    height: 52,
+    borderRadius: 14,
+    backgroundColor: '#0a0a0f',
+    alignItems: 'center',
+    justifyContent: 'center',
     marginBottom: 10,
   },
-  successBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#ecfdf5',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
+  modalBtnText: { color: '#fff', fontSize: 15, fontWeight: '700' },
+  modalCancelBtn: { alignItems: 'center', paddingVertical: 10 },
+  modalCancelText: { fontSize: 14, color: '#6e6e73', fontWeight: '600' },
+
+  // Result modal
+  resultOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'flex-end',
   },
-  successBadgeText: {
-    fontSize: 12,
-    fontWeight: '750',
-    color: '#059669',
+  resultSheet: {
+    backgroundColor: '#fff',
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    padding: 28,
+    paddingBottom: Platform.OS === 'ios' ? 44 : 28,
+    alignItems: 'center',
+  },
+  resultHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#e5e5ea',
+    marginBottom: 24,
+  },
+  resultCheck: {
+    width: 52,
+    height: 52,
+    borderRadius: 999,
+    backgroundColor: '#edfaf2',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  resultVerified: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#34c759',
+    marginBottom: 4,
+    textTransform: 'uppercase',
+    letterSpacing: 1,
   },
   resultBarcode: {
-    fontSize: 22,
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    fontSize: 26,
     fontWeight: '800',
-    color: '#0f172a',
-    marginBottom: 12,
+    color: '#0a0a0f',
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    marginBottom: 20,
+    letterSpacing: 1,
   },
-  resultInfoBlock: {
-    backgroundColor: '#f8fafc',
-    borderRadius: 12,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    marginBottom: 16,
+  resultInfo: {
+    width: '100%',
+    backgroundColor: '#f2f2f7',
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 20,
+    gap: 6,
   },
-  resultPatientName: {
-    fontSize: 15,
-    fontWeight: '750',
-    color: '#0f172a',
-    marginBottom: 6,
-  },
-  resultAddressRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 4,
-    marginBottom: 8,
-  },
-  resultAddressText: {
-    fontSize: 12.5,
-    color: '#475569',
-    flex: 1,
-  },
-  resultMetaRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingTop: 6,
-    borderTopWidth: 1,
-    borderTopColor: '#e2e8f0',
-  },
-  resultRoute: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: '#1d4ed8',
-  },
-  resultStatus: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: '#64748b',
-  },
-  resultActions: {
-    gap: 10,
-  },
-  btnProceed: {
-    backgroundColor: '#1f4bd8',
-    height: 48,
-    borderRadius: 12,
+  resultName: { fontSize: 15, fontWeight: '700', color: '#0a0a0f' },
+  resultAddrRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 5 },
+  resultAddr: { fontSize: 13, color: '#6e6e73', flex: 1, lineHeight: 18 },
+  resultMeta: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
+  resultMetaItem: { fontSize: 12, fontWeight: '600', color: '#6e6e73' },
+  resultPrimaryBtn: {
+    width: '100%',
+    height: 52,
+    backgroundColor: '#0a0a0f',
+    borderRadius: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
+    marginBottom: 10,
   },
-  btnProceedText: {
-    color: '#ffffff',
-    fontSize: 14,
-    fontWeight: '750',
-  },
-  btnContinueScan: {
-    height: 42,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#f1f5f9',
-  },
-  btnContinueText: {
-    color: '#475569',
-    fontSize: 13,
-    fontWeight: '650',
-  },
+  resultPrimaryText: { color: '#fff', fontSize: 15, fontWeight: '700' },
+  resultSecondaryBtn: { paddingVertical: 10 },
+  resultSecondaryText: { fontSize: 14, color: '#6e6e73', fontWeight: '600' },
 });

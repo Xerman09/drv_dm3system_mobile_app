@@ -1,9 +1,10 @@
 import React from 'react';
-import { View, ActivityIndicator, StyleSheet, Platform } from 'react-native';
+import { View, StyleSheet, Platform } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
+import { ActivityIndicator } from 'react-native';
 
 import { useAuth } from '../context/AuthContext';
 import LoginScreen from '../screens/LoginScreen';
@@ -16,76 +17,40 @@ import ProfileScreen from '../screens/ProfileScreen';
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
+const TABS = [
+  { name: 'Deliveries', label: 'Deliveries', icon: 'cube', iconOutline: 'cube-outline' },
+  { name: 'Scan',       label: 'Scan',       icon: 'barcode', iconOutline: 'barcode-outline' },
+  { name: 'RouteMap',   label: 'Map',        icon: 'map', iconOutline: 'map-outline' },
+  { name: 'Profile',    label: 'Profile',    icon: 'person', iconOutline: 'person-outline' },
+];
+
 function MainTabs() {
   return (
     <Tab.Navigator
-      screenOptions={({ route }) => ({
-        headerShown: false,
-        tabBarActiveTintColor: '#1f4bd8',
-        tabBarInactiveTintColor: '#64748b',
-        tabBarStyle: {
-          height: Platform.OS === 'ios' ? 76 : 64,
-          paddingBottom: Platform.OS === 'ios' ? 16 : 8,
-          paddingTop: 8,
-          backgroundColor: '#ffffff',
-          borderTopColor: '#f1f5f9',
-          borderTopWidth: 1,
-          elevation: 12,
-          shadowColor: '#0f172a',
-          shadowOffset: { width: 0, height: -3 },
-          shadowOpacity: 0.06,
-          shadowRadius: 10,
-        },
-        tabBarLabelStyle: {
-          fontSize: 11,
-          fontWeight: '700',
-          marginTop: 2,
-        },
-        tabBarIcon: ({ focused }) => {
-          let iconName;
-
-          if (route.name === 'Deliveries') {
-            iconName = focused ? 'cube' : 'cube-outline';
-          } else if (route.name === 'Scan') {
-            iconName = focused ? 'barcode' : 'barcode-outline';
-          } else if (route.name === 'RouteMap') {
-            iconName = focused ? 'map' : 'map-outline';
-          } else if (route.name === 'Profile') {
-            iconName = focused ? 'person' : 'person-outline';
-          }
-
-          return (
-            <View style={[styles.tabIconPill, focused && styles.tabIconPillActive]}>
-              <Ionicons
-                name={iconName}
-                size={20}
-                color={focused ? '#1f4bd8' : '#64748b'}
-              />
-            </View>
-          );
-        },
-      })}
+      initialRouteName="Deliveries"
+      screenOptions={({ route }) => {
+        const tab = TABS.find(t => t.name === route.name);
+        return {
+          headerShown: false,
+          tabBarActiveTintColor: '#09090b',
+          tabBarInactiveTintColor: '#a1a1aa',
+          tabBarStyle: styles.tabBar,
+          tabBarLabelStyle: styles.tabLabel,
+          safeAreaInsets: { bottom: 8 },
+          tabBarIcon: ({ focused }) => (
+            <Ionicons
+              name={focused ? tab.icon : tab.iconOutline}
+              size={19}
+              color={focused ? '#09090b' : '#a1a1aa'}
+            />
+          ),
+        };
+      }}
     >
-      <Tab.Screen
-        name="Deliveries"
-        component={DashboardScreen}
-        options={{ tabBarLabel: 'Deliveries' }}
-      />
-      <Tab.Screen
-        name="Scan"
-        component={ScanScreen}
-        options={{ tabBarLabel: 'Scan' }}
-      />
-      <Tab.Screen
-        name="RouteMap"
-        component={RouteMapScreen}
-        options={{ tabBarLabel: 'Route Map' }}
-      />
-      <Tab.Screen
-        name="Profile"
-        component={ProfileScreen}
-        options={{ tabBarLabel: 'Profile' }}
-      />
+      <Tab.Screen name="Deliveries" component={DashboardScreen} options={{ tabBarLabel: 'Deliveries' }} />
+      <Tab.Screen name="Scan"       component={ScanScreen}      options={{ tabBarLabel: 'Scan' }} />
+      <Tab.Screen name="RouteMap"   component={RouteMapScreen}  options={{ tabBarLabel: 'Map' }} />
+      <Tab.Screen name="Profile"    component={ProfileScreen}   options={{ tabBarLabel: 'Profile' }} />
     </Tab.Navigator>
   );
 }
@@ -95,8 +60,8 @@ export default function AppNavigator() {
 
   if (isLoading) {
     return (
-      <View style={styles.loaderCenter}>
-        <ActivityIndicator size="large" color="#1f4bd8" />
+      <View style={styles.loader}>
+        <ActivityIndicator size="small" color="#09090b" />
       </View>
     );
   }
@@ -112,10 +77,7 @@ export default function AppNavigator() {
             <Stack.Screen
               name="Receiving"
               component={ReceivingScreen}
-              options={{
-                headerShown: false,
-                animation: 'slide_from_right',
-              }}
+              options={{ animation: 'slide_from_bottom' }}
             />
           </>
         )}
@@ -125,21 +87,24 @@ export default function AppNavigator() {
 }
 
 const styles = StyleSheet.create({
-  loaderCenter: {
+  loader: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#0f172a',
+    backgroundColor: '#ffffff',
   },
-  tabIconPill: {
-    width: 38,
-    height: 30,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'transparent',
+  tabBar: {
+    height: Platform.OS === 'ios' ? 84 : 64,
+    backgroundColor: '#ffffff',
+    borderTopWidth: 1,
+    borderTopColor: '#f4f4f5',
+    elevation: 0,
+    shadowOpacity: 0,
   },
-  tabIconPillActive: {
-    backgroundColor: '#eff6ff',
+  tabLabel: {
+    fontSize: 10,
+    fontWeight: '600',
+    marginTop: 2,
+    letterSpacing: 0.1,
   },
 });

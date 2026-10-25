@@ -1,27 +1,49 @@
 import React from 'react';
-import { View, StyleSheet, Platform } from 'react-native';
+import { View, Text, StyleSheet, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { AuthProvider } from './src/context/AuthContext';
 import AppNavigator from './src/navigation/AppNavigator';
 
 export default function App() {
   const content = (
-    <SafeAreaProvider>
+    <SafeAreaProvider style={{ flex: 1, width: '100%', height: '100%' }}>
       <AuthProvider>
-        <StatusBar style="auto" />
+        <StatusBar style="dark" />
         <AppNavigator />
       </AuthProvider>
     </SafeAreaProvider>
   );
 
-  // On Web: Wrap in a sleek, centered smartphone device container
-  // On Native iOS/Android: Renders 100% full-screen native
   if (Platform.OS === 'web') {
     return (
       <View style={styles.webShell}>
         <View style={styles.phoneFrame}>
-          {content}
+          {/* Hardware Top Bezel & Status Bar */}
+          <View style={styles.statusBar}>
+            <Text style={styles.statusTime}>9:41</Text>
+            <View style={styles.dynamicIsland}>
+              <View style={styles.cameraLens} />
+            </View>
+            <View style={styles.statusIcons}>
+              <Ionicons name="cellular" size={13} color="#000000" />
+              <Ionicons name="wifi" size={13} color="#000000" />
+              <View style={styles.batteryPill}>
+                <View style={styles.batteryFill} />
+              </View>
+            </View>
+          </View>
+
+          {/* App Body */}
+          <View style={styles.screenBody}>
+            {content}
+          </View>
+
+          {/* Modern Mobile Home Indicator */}
+          <View style={styles.homeIndicatorBar}>
+            <View style={styles.homeIndicatorPill} />
+          </View>
         </View>
       </View>
     );
@@ -33,25 +55,101 @@ export default function App() {
 const styles = StyleSheet.create({
   webShell: {
     flex: 1,
-    backgroundColor: '#0b0f19',
+    backgroundColor: '#0c0d12',
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: '100vh',
+    height: '100vh',
     width: '100%',
-    padding: Platform.OS === 'web' ? 16 : 0,
+    padding: 10,
     boxSizing: 'border-box',
+    overflow: 'hidden',
   },
   phoneFrame: {
     width: '100%',
-    maxWidth: 440,
+    maxWidth: 412,
     height: '100%',
-    maxHeight: 900,
-    backgroundColor: '#f8fafc',
+    maxHeight: 760,
+    backgroundColor: '#ffffff',
     overflow: 'hidden',
-    borderRadius: Platform.OS === 'web' ? 24 : 0,
-    boxShadow: '0 25px 60px -15px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.1)',
+    borderRadius: 44,
+    borderWidth: 3,
+    borderColor: '#1e1f24',
+    boxShadow: '0 0 0 1px rgba(255,255,255,0.06), 0 28px 70px -10px rgba(0,0,0,0.85)',
     position: 'relative',
     display: 'flex',
     flexDirection: 'column',
+  },
+  statusBar: {
+    height: 38,
+    width: '100%',
+    backgroundColor: '#ffffff',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 22,
+    paddingTop: 4,
+    zIndex: 999,
+  },
+  statusTime: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#000000',
+    letterSpacing: -0.2,
+  },
+  dynamicIsland: {
+    width: 90,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#000000',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cameraLens: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#111111',
+    alignSelf: 'flex-end',
+    marginRight: 10,
+  },
+  statusIcons: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  batteryPill: {
+    width: 20,
+    height: 10,
+    borderRadius: 3.5,
+    borderWidth: 1.2,
+    borderColor: '#000000',
+    padding: 1,
+    justifyContent: 'center',
+  },
+  batteryFill: {
+    width: '80%',
+    height: '100%',
+    backgroundColor: '#000000',
+    borderRadius: 1.5,
+  },
+  screenBody: {
+    flex: 1,
+    width: '100%',
+    overflow: 'hidden',
+  },
+  homeIndicatorBar: {
+    height: 16,
+    width: '100%',
+    backgroundColor: '#ffffff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingBottom: 2,
+  },
+  homeIndicatorPill: {
+    width: 110,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#000000',
+    opacity: 0.2,
   },
 });

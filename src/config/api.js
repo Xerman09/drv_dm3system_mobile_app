@@ -42,10 +42,15 @@ export async function apiRequest(endpoint, options = {}) {
   let cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
 
   // Smart path normalization:
-  // If base is https://drv.dm3system.com and endpoint starts with /drv/api/, convert to /api/
-  if (cleanEndpoint.startsWith('/drv/api/')) {
-    if (!base.endsWith('/drv')) {
-      cleanEndpoint = cleanEndpoint.substring(4); // removes '/drv' -> '/api/...'
+  // If base is production and endpoint starts with /drv/api/, convert to /api/
+  if (base.includes('drv.dm3system.com')) {
+    if (cleanEndpoint.startsWith('/drv/api/')) {
+      cleanEndpoint = cleanEndpoint.substring(4);
+    }
+  } else if (base.includes('localhost')) {
+    // If local XAMPP Apache has drv/drv structure
+    if (!base.includes('/drv/drv') && cleanEndpoint.startsWith('/api/')) {
+      cleanEndpoint = `/drv${cleanEndpoint}`;
     }
   }
 
