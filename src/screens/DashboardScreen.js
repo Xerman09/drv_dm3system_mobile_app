@@ -173,11 +173,15 @@ export default function DashboardScreen({ navigation }) {
           </Text>
         </View>
 
-        <View style={styles.avatarWrap}>
+        <TouchableOpacity
+          style={styles.avatarWrap}
+          activeOpacity={0.7}
+          onPress={() => navigation.navigate('Profile')}
+        >
           <Text style={styles.avatarLetter}>
             {(user?.username || 'R').charAt(0).toUpperCase()}
           </Text>
-        </View>
+        </TouchableOpacity>
       </View>
 
       {/* Metrics */}

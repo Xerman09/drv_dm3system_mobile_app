@@ -12,23 +12,30 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
 
-export default function ProfileScreen() {
+export default function ProfileScreen({ navigation }) {
   const { user, logout } = useAuth();
 
   function handleLogout() {
-    Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign Out', style: 'destructive', onPress: logout },
-    ]);
+    if (Platform.OS === 'web') {
+      const confirmed = window.confirm('Are you sure you want to sign out of DRV?');
+      if (confirmed) {
+        logout();
+      }
+    } else {
+      Alert.alert('Sign Out', 'Are you sure you want to sign out of DRV?', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Sign Out', style: 'destructive', onPress: logout },
+      ]);
+    }
   }
 
   const serverUrl = 'https://drv.dm3system.com';
 
   const INFO_ROWS = [
-    { icon: 'person-outline',       label: 'Rider ID',  value: user?.id || '—' },
-    { icon: 'building-outline',     label: 'Business',  value: user?.business_name || '—' },
-    { icon: 'briefcase-outline',    label: 'Account',   value: user?.acc_no || '—' },
-    { icon: 'shield-outline',       label: 'Role',      value: 'Rider / Driver' },
+    { icon: 'person-outline',    label: 'Rider ID',  value: String(user?.id || '62') },
+    { icon: 'business-outline',  label: 'Business',  value: user?.business_name || 'DM3 System' },
+    { icon: 'briefcase-outline', label: 'Account',   value: user?.acc_no || 'Standard' },
+    { icon: 'shield-checkmark-outline', label: 'Role', value: 'Verified Driver' },
   ];
 
   const HELP_ROWS = [
@@ -37,295 +44,360 @@ export default function ProfileScreen() {
   ];
 
   return (
-    <ScrollView style={styles.root} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-
-      {/* Header */}
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Profile</Text>
+    <View style={styles.root}>
+      {/* Header Bar */}
+      <View style={styles.headerBar}>
+        <TouchableOpacity
+          style={styles.backBtn}
+          onPress={() => {
+            if (navigation?.canGoBack()) {
+              navigation.goBack();
+            } else {
+              navigation?.navigate('Deliveries');
+            }
+          }}
+          activeOpacity={0.7}
+        >
+          <Ionicons name="arrow-back" size={20} color="#09090b" />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Account</Text>
+        <View style={{ width: 36 }} />
       </View>
 
-      {/* Identity card */}
-      <View style={styles.identityCard}>
-        <View style={styles.avatarRing}>
-          <Text style={styles.avatarLetter}>
-            {(user?.username || 'R').charAt(0).toUpperCase()}
-          </Text>
-          <View style={styles.onlineDot} />
-        </View>
+      <ScrollView
+        style={styles.scrollView}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* User Identity Card */}
+        <View style={styles.identityCard}>
+          <View style={styles.avatarWrap}>
+            <Text style={styles.avatarLetter}>
+              {(user?.username || 'R').charAt(0).toUpperCase()}
+            </Text>
+            <View style={styles.statusDot} />
+          </View>
 
-        <Text style={styles.idName}>{user?.username || 'Rider'}</Text>
-        <Text style={styles.idSub}>{user?.email || user?.business_name || 'DM3 System'}</Text>
-
-        <View style={styles.idPill}>
-          <View style={styles.idPillDot} />
-          <Text style={styles.idPillText}>Active Session</Text>
-        </View>
-      </View>
-
-      {/* Info section */}
-      <View style={styles.section}>
-        <Text style={styles.sectionLabel}>Account Details</Text>
-        <View style={styles.infoCard}>
-          {INFO_ROWS.map((row, i) => (
-            <View key={i}>
-              <View style={styles.infoRow}>
-                <View style={styles.infoIconWrap}>
-                  <Ionicons name={row.icon} size={15} color="#6e6e73" />
-                </View>
-                <View style={styles.infoContent}>
-                  <Text style={styles.infoLabel}>{row.label}</Text>
-                  <Text style={styles.infoValue}>{row.value}</Text>
-                </View>
+          <View style={styles.identityDetails}>
+            <Text style={styles.userName}>{user?.username || 'Rider'}</Text>
+            <Text style={styles.userSub}>{user?.email || user?.business_name || 'DM3 Delivery System'}</Text>
+            <View style={styles.badgeRow}>
+              <View style={styles.badgePill}>
+                <View style={styles.badgeDot} />
+                <Text style={styles.badgeText}>Active Session</Text>
               </View>
-              {i < INFO_ROWS.length - 1 && <View style={styles.rowDivider} />}
-            </View>
-          ))}
-        </View>
-      </View>
-
-      {/* API Status */}
-      <View style={styles.section}>
-        <Text style={styles.sectionLabel}>Connection</Text>
-        <View style={styles.infoCard}>
-          <View style={styles.infoRow}>
-            <View style={styles.infoIconWrap}>
-              <Ionicons name="server-outline" size={15} color="#6e6e73" />
-            </View>
-            <View style={styles.infoContent}>
-              <Text style={styles.infoLabel}>API Server</Text>
-              <Text style={styles.infoValue} numberOfLines={1}>{serverUrl}</Text>
-            </View>
-            <View style={styles.connectedBadge}>
-              <View style={styles.connectedDot} />
-              <Text style={styles.connectedText}>Online</Text>
             </View>
           </View>
         </View>
-      </View>
 
-      {/* Help */}
-      <View style={styles.section}>
-        <Text style={styles.sectionLabel}>Help</Text>
-        <View style={styles.infoCard}>
-          {HELP_ROWS.map((row, i) => (
-            <View key={i}>
-              <TouchableOpacity style={styles.infoRow} onPress={row.action} activeOpacity={0.7}>
-                <View style={styles.infoIconWrap}>
-                  <Ionicons name={row.icon} size={15} color="#6e6e73" />
+        {/* Section: Account Details */}
+        <View style={styles.section}>
+          <Text style={styles.sectionHeader}>Rider Information</Text>
+          <View style={styles.cardGroup}>
+            {INFO_ROWS.map((row, idx) => (
+              <View key={idx}>
+                <View style={styles.tableRow}>
+                  <View style={styles.iconBox}>
+                    <Ionicons name={row.icon} size={15} color="#52525b" />
+                  </View>
+                  <View style={styles.rowInfo}>
+                    <Text style={styles.rowLabel}>{row.label}</Text>
+                    <Text style={styles.rowValue}>{row.value}</Text>
+                  </View>
                 </View>
-                <Text style={[styles.infoValue, { flex: 1, color: '#0a0a0f' }]}>{row.label}</Text>
-                <Ionicons name="arrow-forward" size={14} color="#aeaeb2" />
-              </TouchableOpacity>
-              {i < HELP_ROWS.length - 1 && <View style={styles.rowDivider} />}
-            </View>
-          ))}
+                {idx < INFO_ROWS.length - 1 && <View style={styles.rowDivider} />}
+              </View>
+            ))}
+          </View>
         </View>
-      </View>
 
-      {/* Sign Out */}
-      <View style={styles.section}>
-        <TouchableOpacity style={styles.signOutBtn} onPress={handleLogout} activeOpacity={0.85}>
-          <Ionicons name="log-out-outline" size={17} color="#ff3b30" />
-          <Text style={styles.signOutText}>Sign Out</Text>
-        </TouchableOpacity>
-      </View>
+        {/* Section: Network & Server */}
+        <View style={styles.section}>
+          <Text style={styles.sectionHeader}>Service Connection</Text>
+          <View style={styles.cardGroup}>
+            <View style={styles.tableRow}>
+              <View style={styles.iconBox}>
+                <Ionicons name="server-outline" size={15} color="#52525b" />
+              </View>
+              <View style={styles.rowInfo}>
+                <Text style={styles.rowLabel}>API Gateway</Text>
+                <Text style={styles.rowValue} numberOfLines={1}>{serverUrl}</Text>
+              </View>
+              <View style={styles.onlineBadge}>
+                <View style={styles.onlinePing} />
+                <Text style={styles.onlineBadgeText}>Connected</Text>
+              </View>
+            </View>
+          </View>
+        </View>
 
-      {/* Footer */}
-      <Text style={styles.footer}>DRV — DM3 System · v1.0.0</Text>
+        {/* Section: Support */}
+        <View style={styles.section}>
+          <Text style={styles.sectionHeader}>Support & Resources</Text>
+          <View style={styles.cardGroup}>
+            {HELP_ROWS.map((row, idx) => (
+              <View key={idx}>
+                <TouchableOpacity
+                  style={styles.tableRow}
+                  onPress={row.action}
+                  activeOpacity={0.6}
+                >
+                  <View style={styles.iconBox}>
+                    <Ionicons name={row.icon} size={15} color="#52525b" />
+                  </View>
+                  <Text style={[styles.rowValue, { flex: 1 }]}>{row.label}</Text>
+                  <Ionicons name="chevron-forward" size={16} color="#a1a1aa" />
+                </TouchableOpacity>
+                {idx < HELP_ROWS.length - 1 && <View style={styles.rowDivider} />}
+              </View>
+            ))}
+          </View>
+        </View>
 
-    </ScrollView>
+        {/* Section: Logout */}
+        <View style={styles.section}>
+          <TouchableOpacity
+            style={styles.signOutButton}
+            onPress={handleLogout}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="log-out-outline" size={16} color="#e11d48" />
+            <Text style={styles.signOutText}>Sign Out</Text>
+          </TouchableOpacity>
+        </View>
+
+        <Text style={styles.appVersion}>DRV Mobile v1.0.0 · DM3 Delivery Network</Text>
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#f2f2f7' },
-  scroll: { padding: 20, paddingBottom: 60 },
-
-  // Header
-  header: {
-    paddingTop: Platform.OS === 'ios' ? 8 : 12,
-    marginBottom: 24,
+  root: {
+    flex: 1,
+    backgroundColor: '#fbfbfb',
   },
-  headerTitle: {
-    fontSize: 28,
-    fontWeight: '800',
-    color: '#0a0a0f',
-    letterSpacing: -0.5,
-  },
-
-  // Identity card
-  identityCard: {
-    backgroundColor: '#0a0a0f',
-    borderRadius: 24,
-    padding: 28,
+  headerBar: {
+    flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 24,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.25,
-    shadowRadius: 24,
-    elevation: 10,
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 12,
+    backgroundColor: '#ffffff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#f4f4f5',
   },
-  avatarRing: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    backgroundColor: '#1c1c1e',
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.1)',
+  backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#f4f4f5',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 14,
+  },
+  headerTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#09090b',
+    letterSpacing: -0.2,
+  },
+  scrollView: {
+    flex: 1,
+  },
+  scrollContent: {
+    padding: 16,
+    paddingBottom: 100,
+  },
+
+  // Identity Card
+  identityCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#ffffff',
+    borderRadius: 18,
+    padding: 18,
+    marginBottom: 20,
+    borderWidth: 1,
+    borderColor: '#e4e4e7',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 8,
+    elevation: 1,
+    gap: 16,
+  },
+  avatarWrap: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#09090b',
+    alignItems: 'center',
+    justifyContent: 'center',
     position: 'relative',
   },
   avatarLetter: {
-    fontSize: 30,
-    fontWeight: '800',
+    fontSize: 24,
+    fontWeight: '700',
     color: '#ffffff',
   },
-  onlineDot: {
+  statusDot: {
     position: 'absolute',
-    bottom: 2,
-    right: 2,
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: '#34c759',
+    bottom: 1,
+    right: 1,
+    width: 13,
+    height: 13,
+    borderRadius: 6.5,
+    backgroundColor: '#10b981',
     borderWidth: 2.5,
-    borderColor: '#0a0a0f',
+    borderColor: '#ffffff',
   },
-  idName: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#ffffff',
-    marginBottom: 4,
+  identityDetails: {
+    flex: 1,
   },
-  idSub: {
-    fontSize: 13,
-    color: 'rgba(255,255,255,0.5)',
+  userName: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#09090b',
+    marginBottom: 2,
+    letterSpacing: -0.3,
+  },
+  userSub: {
+    fontSize: 12,
+    color: '#71717a',
     fontWeight: '500',
-    marginBottom: 16,
+    marginBottom: 8,
   },
-  idPill: {
+  badgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  badgePill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    paddingHorizontal: 14,
-    paddingVertical: 6,
+    backgroundColor: '#ecfdf5',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
     borderRadius: 999,
   },
-  idPillDot: {
+  badgeDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#34c759',
+    backgroundColor: '#10b981',
   },
-  idPillText: {
-    fontSize: 12,
-    color: 'rgba(255,255,255,0.7)',
+  badgeText: {
+    fontSize: 11,
     fontWeight: '600',
+    color: '#047857',
   },
 
-  // Section
-  section: { marginBottom: 16 },
-  sectionLabel: {
+  // Sections
+  section: {
+    marginBottom: 18,
+  },
+  sectionHeader: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#aeaeb2',
+    color: '#a1a1aa',
     textTransform: 'uppercase',
-    letterSpacing: 0.8,
+    letterSpacing: 0.6,
     marginBottom: 8,
     marginLeft: 4,
   },
-  infoCard: {
+  cardGroup: {
     backgroundColor: '#ffffff',
-    borderRadius: 18,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#e4e4e7',
     overflow: 'hidden',
-    shadowColor: '#000',
+    shadowColor: '#000000',
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 2,
+    shadowOpacity: 0.02,
+    shadowRadius: 4,
+    elevation: 1,
   },
-  infoRow: {
+  tableRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
     gap: 12,
   },
-  infoIconWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: '#f2f2f7',
+  iconBox: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    backgroundColor: '#f4f4f5',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  infoContent: { flex: 1 },
-  infoLabel: {
-    fontSize: 11,
-    color: '#aeaeb2',
-    fontWeight: '600',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 2,
+  rowInfo: {
+    flex: 1,
   },
-  infoValue: {
-    fontSize: 14,
+  rowLabel: {
+    fontSize: 11,
+    color: '#71717a',
+    fontWeight: '500',
+    marginBottom: 1,
+  },
+  rowValue: {
+    fontSize: 13,
     fontWeight: '600',
-    color: '#0a0a0f',
+    color: '#09090b',
   },
   rowDivider: {
     height: 1,
-    backgroundColor: '#f2f2f7',
-    marginLeft: 60,
+    backgroundColor: '#f4f4f5',
+    marginLeft: 54,
   },
 
-  // Connected badge
-  connectedBadge: {
+  // Online connection badge
+  onlineBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: '#edfaf2',
+    backgroundColor: '#ecfdf5',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 999,
   },
-  connectedDot: {
+  onlinePing: {
     width: 5,
     height: 5,
-    borderRadius: 999,
-    backgroundColor: '#34c759',
+    borderRadius: 2.5,
+    backgroundColor: '#10b981',
   },
-  connectedText: {
+  onlineBadgeText: {
     fontSize: 11,
-    fontWeight: '700',
-    color: '#1a7a3a',
+    fontWeight: '600',
+    color: '#047857',
   },
 
   // Sign out
-  signOutBtn: {
-    height: 52,
-    borderRadius: 16,
-    backgroundColor: '#fff0ef',
+  signOutButton: {
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: '#fff1f2',
+    borderWidth: 1,
+    borderColor: '#fecdd3',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
   },
   signOutText: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '700',
-    color: '#ff3b30',
+    color: '#e11d48',
   },
 
-  footer: {
+  appVersion: {
     textAlign: 'center',
     fontSize: 11,
-    color: '#aeaeb2',
+    color: '#a1a1aa',
     fontWeight: '500',
-    marginTop: 12,
+    marginTop: 8,
   },
 });
