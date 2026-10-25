@@ -7,6 +7,9 @@ import { AuthProvider } from './src/context/AuthContext';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 import AppNavigator from './src/navigation/AppNavigator';
 
+import { GamificationProvider } from './src/context/GamificationContext';
+import CelebrationModal from './src/components/CelebrationModal';
+
 function MainAppShell() {
   const { colors, isDark } = useTheme();
 
@@ -36,6 +39,7 @@ function MainAppShell() {
     <SafeAreaProvider style={{ flex: 1, width: '100%', height: '100%' }}>
       <StatusBar style={isDark ? "light" : "dark"} />
       <AppNavigator />
+      <CelebrationModal />
     </SafeAreaProvider>
   );
 
@@ -79,7 +83,9 @@ export default function App() {
   return (
     <AuthProvider>
       <ThemeProvider>
-        <MainAppShell />
+        <GamificationProvider>
+          <MainAppShell />
+        </GamificationProvider>
       </ThemeProvider>
     </AuthProvider>
   );

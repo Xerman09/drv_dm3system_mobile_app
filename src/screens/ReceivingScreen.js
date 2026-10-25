@@ -15,11 +15,13 @@ import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { useGamification } from '../context/GamificationContext';
 import { apiRequest } from '../config/api';
 
 export default function ReceivingScreen({ navigation, route }) {
   const { user } = useAuth();
   const { colors, isDark } = useTheme();
+  const { recordDelivery } = useGamification();
   const barcode = route?.params?.barcode;
 
   const [delivery, setDelivery]         = useState(null);
@@ -149,9 +151,14 @@ export default function ReceivingScreen({ navigation, route }) {
         },
       });
       if (res.status === 'success') {
-        Alert.alert('Delivered ✓', `Stop #${barcode} marked as delivered.`, [
-          { text: 'Done', onPress: () => navigation.navigate('Deliveries') },
-        ]);
+        const isPriority = delivery?.route_type?.toLowerCase()?.includes('priority') || false;
+        recordDelivery({
+          barcode,
+          isPriority,
+          hasSignature: !!signatureData && !sigEmpty,
+          hasPhoto: !!photoBase64,
+        });
+        navigation.navigate('Deliveries');
       } else {
         Alert.alert('Error', res.message || 'Submission failed.');
       }

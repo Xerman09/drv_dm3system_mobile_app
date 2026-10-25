@@ -16,11 +16,15 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { useGamification } from '../context/GamificationContext';
 import { apiRequest } from '../config/api';
+import RiderProModal from '../components/RiderProModal';
 
 export default function DashboardScreen({ navigation }) {
   const { user } = useAuth();
   const { colors, isDark } = useTheme();
+  const { currentTier, streak } = useGamification();
+  const [proModalVisible, setProModalVisible] = useState(false);
   const [deliveries, setDeliveries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -342,15 +346,40 @@ export default function DashboardScreen({ navigation }) {
           </Text>
         </View>
 
-        <TouchableOpacity
-          style={[styles.avatarWrap, { backgroundColor: colors.primary }]}
-          activeOpacity={0.7}
-          onPress={() => navigation.navigate('Profile')}
-        >
-          <Text style={[styles.avatarLetter, { color: colors.textOnPrimary }]}>
-            {(user?.username || 'R').charAt(0).toUpperCase()}
-          </Text>
-        </TouchableOpacity>
+        <View style={styles.headerRightGroup}>
+          <TouchableOpacity
+            style={[
+              styles.proLevelPill,
+              {
+                backgroundColor: isDark ? '#1a1a20' : '#f4f4f5',
+                borderColor: currentTier.color,
+              },
+            ]}
+            activeOpacity={0.75}
+            onPress={() => setProModalVisible(true)}
+          >
+            <View style={[styles.proLevelIcon, { backgroundColor: currentTier.color }]}>
+              <Ionicons name={currentTier.badgeIcon} size={11} color="#ffffff" />
+            </View>
+            <Text style={[styles.proLevelText, { color: colors.text }]}>
+              Lv.{currentTier.level}
+            </Text>
+            <View style={styles.proStreakMini}>
+              <Ionicons name="flame" size={12} color="#ef4444" />
+              <Text style={styles.proStreakText}>{streak}d</Text>
+            </View>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.avatarWrap, { backgroundColor: colors.primary }]}
+            activeOpacity={0.7}
+            onPress={() => navigation.navigate('Profile')}
+          >
+            <Text style={[styles.avatarLetter, { color: colors.textOnPrimary }]}>
+              {(user?.username || 'R').charAt(0).toUpperCase()}
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Metrics (collapsible on scroll down) */}
@@ -603,6 +632,12 @@ export default function DashboardScreen({ navigation }) {
           }
         />
       )}
+
+      {/* Rider Pro Detail Modal */}
+      <RiderProModal
+        visible={proModalVisible}
+        onClose={() => setProModalVisible(false)}
+      />
     </View>
   );
 }
@@ -631,10 +666,49 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     marginTop: 2,
   },
+  headerRightGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  proLevelPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    gap: 5,
+  },
+  proLevelIcon: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  proLevelText: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.2,
+  },
+  proStreakMini: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    borderLeftWidth: 1,
+    borderLeftColor: 'rgba(150,150,150,0.3)',
+    paddingLeft: 5,
+  },
+  proStreakText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#ef4444',
+  },
   avatarWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     backgroundColor: '#0a0a0f',
     alignItems: 'center',
     justifyContent: 'center',

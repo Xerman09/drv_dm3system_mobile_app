@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -12,10 +12,24 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { useGamification } from '../context/GamificationContext';
+import RiderProModal from '../components/RiderProModal';
 
 export default function ProfileScreen({ navigation }) {
   const { user, logout } = useAuth();
   const { colors, accentId, setAccent, toggleMode, isDark, presets } = useTheme();
+  const {
+    currentTier,
+    nextTier,
+    xp,
+    xpInLevel,
+    xpNeeded,
+    progressRatio,
+    streak,
+    unlockedBadges,
+    allBadges,
+  } = useGamification();
+  const [proModalVisible, setProModalVisible] = useState(false);
 
   function handleLogout() {
     if (Platform.OS === 'web') {
@@ -92,6 +106,80 @@ export default function ProfileScreen({ navigation }) {
               </View>
             </View>
           </View>
+        </View>
+
+        {/* Section: Rider Pro Tier & Gamification */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeaderRow}>
+            <Text style={[styles.sectionHeader, { color: colors.muted, marginBottom: 0 }]}>Rider Pro Status</Text>
+            <TouchableOpacity onPress={() => setProModalVisible(true)} activeOpacity={0.7}>
+              <Text style={[styles.sectionActionText, { color: colors.primary }]}>View Hub →</Text>
+            </TouchableOpacity>
+          </View>
+
+          <TouchableOpacity
+            style={[styles.proTierCard, { backgroundColor: colors.surface, borderColor: currentTier.color }]}
+            onPress={() => setProModalVisible(true)}
+            activeOpacity={0.8}
+          >
+            <View style={styles.proTierTop}>
+              <View style={[styles.proTierIconWrap, { backgroundColor: currentTier.color }]}>
+                <Ionicons name={currentTier.badgeIcon} size={20} color="#ffffff" />
+              </View>
+              <View style={{ flex: 1, marginLeft: 12 }}>
+                <View style={styles.proTierTitleRow}>
+                  <Text style={[styles.proTierLevel, { color: currentTier.color }]}>LEVEL {currentTier.level}</Text>
+                  <View style={[styles.proStreakTag, { backgroundColor: isDark ? 'rgba(239,68,68,0.15)' : '#fee2e2' }]}>
+                    <Ionicons name="flame" size={12} color="#ef4444" />
+                    <Text style={styles.proStreakTagText}>{streak}d Streak</Text>
+                  </View>
+                </View>
+                <Text style={[styles.proTierName, { color: colors.text }]}>{currentTier.title}</Text>
+              </View>
+            </View>
+
+            {/* XP Progress Bar */}
+            <View style={styles.proProgressSection}>
+              <View style={[styles.proProgressTrack, { backgroundColor: isDark ? '#27272a' : '#e2e8f0' }]}>
+                <View style={[styles.proProgressBar, { width: `${Math.round(progressRatio * 100)}%`, backgroundColor: currentTier.color }]} />
+              </View>
+              <View style={styles.proProgressBottom}>
+                <Text style={[styles.proProgressSub, { color: colors.subtext }]}>
+                  {xpInLevel} / {xpNeeded} XP to {nextTier ? `Level ${nextTier.level}` : 'Max'}
+                </Text>
+                <Text style={[styles.proProgressTotal, { color: colors.text }]}>{xp} XP Total</Text>
+              </View>
+            </View>
+
+            {/* Badges preview row */}
+            <View style={[styles.proBadgesRow, { borderTopColor: colors.border }]}>
+              <View style={styles.proBadgesLeft}>
+                <Text style={[styles.proBadgesLabel, { color: colors.subtext }]}>Badges:</Text>
+                <View style={styles.proBadgesPills}>
+                  {allBadges.slice(0, 4).map(b => {
+                    const isUnlocked = unlockedBadges.includes(b.id);
+                    return (
+                      <View
+                        key={b.id}
+                        style={[
+                          styles.proMiniBadge,
+                          {
+                            backgroundColor: isUnlocked ? b.color : (isDark ? '#27272a' : '#e4e4e7'),
+                            opacity: isUnlocked ? 1 : 0.35,
+                          },
+                        ]}
+                      >
+                        <Ionicons name={b.icon} size={11} color="#ffffff" />
+                      </View>
+                    );
+                  })}
+                </View>
+              </View>
+              <Text style={[styles.proBadgesCount, { color: colors.muted }]}>
+                {unlockedBadges.length}/{allBadges.length} Unlocked
+              </Text>
+            </View>
+          </TouchableOpacity>
         </View>
 
         {/* Section: Appearance & Color Theme */}
@@ -264,6 +352,12 @@ export default function ProfileScreen({ navigation }) {
 
         <Text style={[styles.appVersion, { color: colors.muted }]}>DRV Mobile v1.0.0 · DM3 Delivery Network</Text>
       </ScrollView>
+
+      {/* Rider Pro Detail Modal */}
+      <RiderProModal
+        visible={proModalVisible}
+        onClose={() => setProModalVisible(false)}
+      />
     </View>
   );
 }
@@ -299,6 +393,122 @@ const styles = StyleSheet.create({
   scrollContent: {
     padding: 16,
     paddingBottom: 100,
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  sectionActionText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  proTierCard: {
+    borderRadius: 18,
+    borderWidth: 1.5,
+    padding: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+    gap: 12,
+  },
+  proTierTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  proTierIconWrap: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  proTierTitleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  proTierLevel: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+  },
+  proStreakTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    gap: 4,
+  },
+  proStreakTagText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#ef4444',
+  },
+  proTierName: {
+    fontSize: 16,
+    fontWeight: '800',
+    marginTop: 2,
+  },
+  proProgressSection: {
+    gap: 6,
+  },
+  proProgressTrack: {
+    height: 6,
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  proProgressBar: {
+    height: '100%',
+    borderRadius: 3,
+  },
+  proProgressBottom: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  proProgressSub: {
+    fontSize: 11,
+    fontWeight: '500',
+  },
+  proProgressTotal: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  proBadgesRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingTop: 10,
+    borderTopWidth: 1,
+  },
+  proBadgesLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  proBadgesLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  proBadgesPills: {
+    flexDirection: 'row',
+    gap: 5,
+  },
+  proMiniBadge: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  proBadgesCount: {
+    fontSize: 11,
+    fontWeight: '600',
   },
 
   // Identity Card
