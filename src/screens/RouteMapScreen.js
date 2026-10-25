@@ -14,6 +14,7 @@ import * as Location from 'expo-location';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { apiRequest } from '../config/api';
 
 const GEO_CACHE_KEY = '@drv_geocode_cache_v3';
@@ -95,6 +96,7 @@ async function geocodeAddress(candidates, cache) {
 
 export default function RouteMapScreen({ navigation, route }) {
   const { user } = useAuth();
+  const { colors, isDark } = useTheme();
   const [deliveries, setDeliveries] = useState([]);
   const [geocodedDeliveries, setGeocodedDeliveries] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -265,11 +267,13 @@ export default function RouteMapScreen({ navigation, route }) {
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body, html, #map { width: 100%; height: 100%; background: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body, html, #map { width: 100%; height: 100%; background: ${isDark ? '#09090b' : '#f8fafc'}; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     
-    /* Apple Maps style desaturated luxury tile presentation */
+    /* Apple Maps style desaturated luxury tile presentation / dark mode inverted */
     .leaflet-tile {
-      filter: saturate(0.2) contrast(1.08) brightness(1.03);
+      filter: ${isDark
+        ? 'brightness(0.62) invert(100%) hue-rotate(185deg) contrast(1.2) saturate(0.25)'
+        : 'saturate(0.2) contrast(1.08) brightness(1.03)'};
     }
     
     .stop-pin {
@@ -310,28 +314,30 @@ export default function RouteMapScreen({ navigation, route }) {
       box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25);
     }
     .leaflet-popup-content-wrapper {
+      background: ${isDark ? '#18181b' : '#ffffff'};
       border-radius: 12px;
       padding: 6px;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.12);
-      border: 1px solid rgba(0,0,0,0.06);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+      border: 1px solid ${isDark ? '#27272a' : 'rgba(0,0,0,0.06)'};
     }
     .popup-box {
       font-size: 12px;
       line-height: 1.35;
-      color: #09090b;
+      color: ${isDark ? '#f4f4f5' : '#09090b'};
     }
     .popup-barcode {
       font-weight: 600;
-      color: #71717a;
+      color: ${isDark ? '#a1a1aa' : '#71717a'};
       font-size: 10px;
     }
     .popup-name {
       font-weight: 700;
       font-size: 13px;
       margin: 2px 0;
+      color: ${isDark ? '#ffffff' : '#09090b'};
     }
     .popup-addr {
-      color: #71717a;
+      color: ${isDark ? '#a1a1aa' : '#71717a'};
       font-size: 11px;
     }
     .route-loader {
@@ -468,10 +474,10 @@ export default function RouteMapScreen({ navigation, route }) {
             }
           }).addTo(map);
 
-          // Apple Maps Royal Blue turn-by-turn road line
+          // Dynamic turn-by-turn road line
           const routeLayer = L.geoJSON(route.geometry, {
             style: {
-              color: '#2563eb',
+              color: '${colors.routePolyline || '#2563eb'}',
               weight: 4.5,
               opacity: 0.98,
               lineCap: 'round',
@@ -513,27 +519,37 @@ export default function RouteMapScreen({ navigation, route }) {
   const displayName = rawName && rawName !== '2, 2 2' ? rawName : `Patient Order #${selectedStop?.barcode || ''}`;
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { backgroundColor: colors.background }]}>
       {/* Top Floating Glass Card */}
-      <View style={styles.topBar}>
+      <View
+        style={[
+          styles.topBar,
+          {
+            backgroundColor: isDark ? 'rgba(24, 24, 27, 0.92)' : 'rgba(255, 255, 255, 0.92)',
+            borderColor: isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.08)',
+          },
+        ]}
+      >
         <View style={styles.topBarLeft}>
-          <Text style={styles.routePill}>OPTIMIZED DISPATCH</Text>
+          <Text style={[styles.routePill, { backgroundColor: isDark ? '#27272a' : '#f4f4f5', color: colors.primary }]}>
+            OPTIMIZED DISPATCH
+          </Text>
           <View style={styles.routeStatsRow}>
-            <Text style={styles.routeEtaText}>
+            <Text style={[styles.routeEtaText, { color: colors.text }]}>
               {routeMetrics ? `${routeMetrics.durationMins} min` : 'In Transit'}
             </Text>
-            <Text style={styles.routeDot}>·</Text>
-            <Text style={styles.routeDistanceText}>
+            <Text style={[styles.routeDot, { color: colors.subtext }]}>·</Text>
+            <Text style={[styles.routeDistanceText, { color: colors.subtext }]}>
               {routeMetrics ? `${routeMetrics.distanceMiles} mi` : ''} ({deliveries.length} stops)
             </Text>
           </View>
         </View>
         <TouchableOpacity
-          style={styles.recenterBtn}
+          style={[styles.recenterBtn, { backgroundColor: isDark ? '#27272a' : '#f4f4f5' }]}
           onPress={() => setSelectedStop(deliveries[0])}
           activeOpacity={0.7}
         >
-          <Ionicons name="navigate" size={15} color="#09090b" />
+          <Ionicons name="navigate" size={15} color={colors.text} />
         </TouchableOpacity>
       </View>
 
@@ -561,29 +577,37 @@ export default function RouteMapScreen({ navigation, route }) {
 
       {/* Luxury Bottom Sheet */}
       {selectedStop && (
-        <View style={styles.bottomSheet}>
+        <View style={[styles.bottomSheet, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
           {/* Subtle Pull Handle */}
-          <View style={styles.sheetHandle} />
+          <View style={[styles.sheetHandle, { backgroundColor: isDark ? '#3f3f46' : '#e4e4e7' }]} />
 
           {/* Stop Header Row */}
           <View style={styles.sheetHeader}>
             <View style={styles.sheetHeaderLeft}>
-              <View style={styles.stopBadge}>
+              <View style={[styles.stopBadge, { backgroundColor: colors.primary }]}>
                 <Text style={styles.stopBadgeText}>{selIdx + 1}</Text>
               </View>
               <View>
-                <Text style={styles.stopSubtitle}>STOP {selIdx + 1} OF {deliveries.length}</Text>
-                <Text style={styles.barcodeText}>#{selectedStop.barcode}</Text>
+                <Text style={[styles.stopSubtitle, { color: colors.subtext }]}>STOP {selIdx + 1} OF {deliveries.length}</Text>
+                <Text style={[styles.barcodeText, { color: colors.text }]}>#{selectedStop.barcode}</Text>
               </View>
             </View>
 
             {deliveries.length > 1 && (
               <View style={styles.stepperWrap}>
-                <TouchableOpacity style={styles.stepperBtn} onPress={prevStop} activeOpacity={0.6}>
-                  <Ionicons name="chevron-back" size={15} color="#09090b" />
+                <TouchableOpacity
+                  style={[styles.stepperBtn, { backgroundColor: isDark ? '#27272a' : '#f4f4f5' }]}
+                  onPress={prevStop}
+                  activeOpacity={0.6}
+                >
+                  <Ionicons name="chevron-back" size={15} color={colors.text} />
                 </TouchableOpacity>
-                <TouchableOpacity style={styles.stepperBtn} onPress={nextStop} activeOpacity={0.6}>
-                  <Ionicons name="chevron-forward" size={15} color="#09090b" />
+                <TouchableOpacity
+                  style={[styles.stepperBtn, { backgroundColor: isDark ? '#27272a' : '#f4f4f5' }]}
+                  onPress={nextStop}
+                  activeOpacity={0.6}
+                >
+                  <Ionicons name="chevron-forward" size={15} color={colors.text} />
                 </TouchableOpacity>
               </View>
             )}
@@ -591,8 +615,8 @@ export default function RouteMapScreen({ navigation, route }) {
 
           {/* Recipient Details */}
           <View style={styles.recipientSection}>
-            <Text style={styles.recipientName}>{displayName}</Text>
-            <Text style={styles.recipientAddress} numberOfLines={2}>
+            <Text style={[styles.recipientName, { color: colors.text }]}>{displayName}</Text>
+            <Text style={[styles.recipientAddress, { color: colors.subtext }]} numberOfLines={2}>
               {selectedStop.full_address || selectedStop.address || 'Address pending'}
             </Text>
           </View>
@@ -601,25 +625,37 @@ export default function RouteMapScreen({ navigation, route }) {
           <View style={styles.actionRow}>
             {phone && (
               <TouchableOpacity
-                style={styles.callIconBtn}
+                style={[
+                  styles.callIconBtn,
+                  {
+                    backgroundColor: isDark ? '#27272a' : '#f4f4f5',
+                    borderColor: isDark ? '#3f3f46' : '#e4e4e7',
+                  },
+                ]}
                 onPress={() => Linking.openURL(`tel:${phone}`)}
                 activeOpacity={0.7}
               >
-                <Ionicons name="call" size={15} color="#09090b" />
+                <Ionicons name="call" size={15} color={colors.text} />
               </TouchableOpacity>
             )}
 
             <TouchableOpacity
-              style={styles.navBtn}
+              style={[
+                styles.navBtn,
+                {
+                  backgroundColor: isDark ? '#27272a' : '#f4f4f5',
+                  borderColor: isDark ? '#3f3f46' : '#e4e4e7',
+                },
+              ]}
               onPress={() => openExternalNavigation(selectedStop)}
               activeOpacity={0.7}
             >
-              <Ionicons name="navigate-outline" size={15} color="#09090b" />
-              <Text style={styles.navBtnText}>Directions</Text>
+              <Ionicons name="navigate-outline" size={15} color={colors.text} />
+              <Text style={[styles.navBtnText, { color: colors.text }]}>Directions</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={styles.deliverBtn}
+              style={[styles.deliverBtn, { backgroundColor: colors.primary }]}
               onPress={() => navigation.navigate('Receiving', { barcode: selectedStop.barcode })}
               activeOpacity={0.88}
             >

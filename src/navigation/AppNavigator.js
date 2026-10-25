@@ -7,6 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator } from 'react-native';
 
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import LoginScreen from '../screens/LoginScreen';
 import DashboardScreen from '../screens/DashboardScreen';
 import ScanScreen from '../screens/ScanScreen';
@@ -25,6 +26,8 @@ const TABS = [
 ];
 
 function MainTabs() {
+  const { colors } = useTheme();
+
   return (
     <Tab.Navigator
       initialRouteName="Deliveries"
@@ -32,16 +35,22 @@ function MainTabs() {
         const tab = TABS.find(t => t.name === route.name);
         return {
           headerShown: false,
-          tabBarActiveTintColor: '#09090b',
-          tabBarInactiveTintColor: '#a1a1aa',
-          tabBarStyle: styles.tabBar,
+          tabBarActiveTintColor: colors.primary,
+          tabBarInactiveTintColor: colors.muted,
+          tabBarStyle: [
+            styles.tabBar,
+            {
+              backgroundColor: colors.tabBar,
+              borderTopColor: colors.tabBarBorder,
+            },
+          ],
           tabBarLabelStyle: styles.tabLabel,
           safeAreaInsets: { bottom: 8 },
           tabBarIcon: ({ focused }) => (
             <Ionicons
               name={focused ? tab.icon : tab.iconOutline}
               size={19}
-              color={focused ? '#09090b' : '#a1a1aa'}
+              color={focused ? colors.primary : colors.muted}
             />
           ),
         };

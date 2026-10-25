@@ -14,10 +14,12 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { apiRequest } from '../config/api';
 
 export default function DashboardScreen({ navigation }) {
   const { user } = useAuth();
+  const { colors, isDark } = useTheme();
   const [deliveries, setDeliveries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -82,45 +84,82 @@ export default function DashboardScreen({ navigation }) {
       : rawRoute;
 
     return (
-      <View style={styles.card}>
+      <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
         {/* Card Top */}
         <View style={styles.cardTop}>
           <View style={styles.cardTopLeft}>
-            <View style={[styles.seqDot, isDone && styles.seqDotDone]}>
-              <Text style={[styles.seqNum, isDone && styles.seqNumDone]}>
+            <View
+              style={[
+                styles.seqDot,
+                isDone
+                  ? { backgroundColor: isDark ? '#27272a' : '#f4f4f5' }
+                  : { backgroundColor: colors.primary },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.seqNum,
+                  { color: isDone ? (isDark ? '#a1a1aa' : '#71717a') : colors.textOnPrimary },
+                ]}
+              >
                 {index + 1}
               </Text>
             </View>
             <View>
-              <Text style={styles.barcodeNum}>#{item.barcode || '—'}</Text>
-              <Text style={styles.routeLabel}>{cleanRoute}</Text>
+              <Text style={[styles.barcodeNum, { color: colors.text }]}>#{item.barcode || '—'}</Text>
+              <Text style={[styles.routeLabel, { color: colors.subtext }]}>{cleanRoute}</Text>
             </View>
           </View>
 
-          <View style={[styles.statusPill, isDone ? styles.statusPillDone : styles.statusPillActive]}>
-            <View style={[styles.statusDot, isDone ? styles.statusDotDone : styles.statusDotActive]} />
-            <Text style={[styles.statusText, isDone ? styles.statusTextDone : styles.statusTextActive]}>
+          <View
+            style={[
+              styles.statusPill,
+              isDone
+                ? {
+                    backgroundColor: isDark ? '#27272a' : '#f4f4f5',
+                    borderColor: isDark ? '#3f3f46' : '#e4e4e7',
+                    borderWidth: 1,
+                  }
+                : {
+                    backgroundColor: isDark ? 'rgba(37, 99, 235, 0.15)' : colors.tint,
+                    borderColor: isDark ? 'rgba(37, 99, 235, 0.3)' : colors.tintBorder,
+                    borderWidth: 1,
+                  },
+            ]}
+          >
+            <View
+              style={[
+                styles.statusDot,
+                { backgroundColor: isDone ? (isDark ? '#71717a' : '#a1a1aa') : colors.primary },
+              ]}
+            />
+            <Text
+              style={[
+                styles.statusText,
+                { color: isDone ? (isDark ? '#a1a1aa' : '#71717a') : colors.primary },
+              ]}
+            >
               {isDone ? 'Delivered' : 'On Route'}
             </Text>
           </View>
         </View>
 
         {/* Divider */}
-        <View style={styles.divider} />
+        <View style={[styles.divider, { backgroundColor: colors.border }]} />
 
         {/* Patient & Address */}
-        <Text style={styles.patientName}>{cleanName}</Text>
+        <Text style={[styles.patientName, { color: colors.text }]}>{cleanName}</Text>
         <View style={styles.addressRow}>
-          <Ionicons name="location-sharp" size={13} color="#aeaeb2" />
-          <Text style={styles.addressText} numberOfLines={2}>
+          <Ionicons name="location-sharp" size={13} color={colors.subtext} />
+          <Text style={[styles.addressText, { color: colors.subtext }]} numberOfLines={2}>
             {item.full_address || item.address || 'Address not specified'}
           </Text>
         </View>
 
         {item.note ? (
           <View style={styles.noteRow}>
-            <Ionicons name="document-text-outline" size={12} color="#6e6e73" />
-            <Text style={styles.noteText} numberOfLines={1}>{item.note}</Text>
+            <Ionicons name="document-text-outline" size={12} color={colors.subtext} />
+            <Text style={[styles.noteText, { color: colors.subtext }]} numberOfLines={1}>{item.note}</Text>
           </View>
         ) : null}
 
@@ -128,28 +167,58 @@ export default function DashboardScreen({ navigation }) {
         <View style={styles.actions}>
           {phone && (
             <TouchableOpacity
-              style={styles.actionPill}
+              style={[
+                styles.actionPill,
+                {
+                  backgroundColor: isDark ? '#27272a' : '#ffffff',
+                  borderColor: isDark ? '#3f3f46' : '#e4e4e7',
+                },
+              ]}
               onPress={() => Linking.openURL(`tel:${phone}`)}
             >
-              <Ionicons name="call-outline" size={14} color="#0a0a0f" />
+              <Ionicons name="call-outline" size={14} color={isDark ? '#f4f4f5' : '#09090b'} />
             </TouchableOpacity>
           )}
 
           <TouchableOpacity
-            style={styles.actionPill}
+            style={[
+              styles.actionPill,
+              {
+                backgroundColor: isDark ? '#27272a' : '#ffffff',
+                borderColor: isDark ? '#3f3f46' : '#e4e4e7',
+              },
+            ]}
             onPress={() => navigation.navigate('RouteMap', { highlightBarcode: item.barcode })}
           >
-            <Ionicons name="map-outline" size={14} color="#0a0a0f" />
+            <Ionicons name="map-outline" size={14} color={isDark ? '#f4f4f5' : '#09090b'} />
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.actionMain, isDone && styles.actionMainDone]}
+            style={[
+              styles.actionMain,
+              isDone
+                ? {
+                    backgroundColor: isDark ? '#27272a' : '#f4f4f5',
+                    borderWidth: 1,
+                    borderColor: isDark ? '#3f3f46' : '#e4e4e7',
+                  }
+                : { backgroundColor: colors.primary },
+            ]}
             onPress={() => navigation.navigate('Receiving', { barcode: item.barcode })}
           >
-            <Text style={styles.actionMainText}>
+            <Text
+              style={[
+                styles.actionMainText,
+                { color: isDone ? (isDark ? '#e4e4e7' : '#27272a') : colors.textOnPrimary },
+              ]}
+            >
               {isDone ? 'View POD' : 'Deliver'}
             </Text>
-            <Ionicons name="arrow-forward" size={13} color="#fff" />
+            <Ionicons
+              name="arrow-forward"
+              size={13}
+              color={isDone ? (isDark ? '#e4e4e7' : '#27272a') : colors.textOnPrimary}
+            />
           </TouchableOpacity>
         </View>
       </View>
@@ -163,78 +232,93 @@ export default function DashboardScreen({ navigation }) {
   ];
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { backgroundColor: colors.background }]}>
       {/* Header */}
-      <View style={styles.header}>
+      <View style={[styles.header, { backgroundColor: colors.surface }]}>
         <View>
-          <Text style={styles.headerGreeting}>Deliveries</Text>
-          <Text style={styles.headerSub}>
+          <Text style={[styles.headerGreeting, { color: colors.text }]}>Deliveries</Text>
+          <Text style={[styles.headerSub, { color: colors.subtext }]}>
             {user?.username || 'Rider'} · {user?.business_name || 'DM3 System'}
           </Text>
         </View>
 
         <TouchableOpacity
-          style={styles.avatarWrap}
+          style={[styles.avatarWrap, { backgroundColor: colors.primary }]}
           activeOpacity={0.7}
           onPress={() => navigation.navigate('Profile')}
         >
-          <Text style={styles.avatarLetter}>
+          <Text style={[styles.avatarLetter, { color: colors.textOnPrimary }]}>
             {(user?.username || 'R').charAt(0).toUpperCase()}
           </Text>
         </TouchableOpacity>
       </View>
 
       {/* Metrics */}
-      <View style={styles.metrics}>
+      <View style={[styles.metrics, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
         {[
           { value: total, label: 'Assigned' },
           { value: onRoute, label: 'Active' },
           { value: done, label: 'Delivered' },
         ].map((m, i) => (
-          <View key={i} style={styles.metricCard}>
-            <Text style={styles.metricValue}>{m.value}</Text>
-            <Text style={styles.metricLabel}>{m.label}</Text>
+          <View key={i} style={[styles.metricCard, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
+            <Text style={[styles.metricValue, { color: colors.text }]}>{m.value}</Text>
+            <Text style={[styles.metricLabel, { color: colors.subtext }]}>{m.label}</Text>
           </View>
         ))}
       </View>
 
       {/* Search */}
-      <View style={styles.searchRow}>
-        <Ionicons name="search" size={16} color="#aeaeb2" style={{ marginRight: 8 }} />
+      <View style={[styles.searchRow, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
+        <Ionicons name="search" size={16} color={colors.subtext} style={{ marginRight: 8 }} />
         <TextInput
-          style={styles.searchInput}
+          style={[styles.searchInput, { color: colors.text }]}
           placeholder="Search stops..."
-          placeholderTextColor="#aeaeb2"
+          placeholderTextColor={colors.muted}
           value={searchQuery}
           onChangeText={setSearchQuery}
         />
         {searchQuery ? (
           <TouchableOpacity onPress={() => setSearchQuery('')}>
-            <Ionicons name="close-circle" size={16} color="#aeaeb2" />
+            <Ionicons name="close-circle" size={16} color={colors.subtext} />
           </TouchableOpacity>
         ) : null}
       </View>
 
       {/* Filters */}
       <View style={styles.filterRow}>
-        {FILTERS.map(f => (
-          <TouchableOpacity
-            key={f.key}
-            style={[styles.filterChip, activeFilter === f.key && styles.filterChipActive]}
-            onPress={() => setActiveFilter(f.key)}
-          >
-            <Text style={[styles.filterText, activeFilter === f.key && styles.filterTextActive]}>
-              {f.label}
-            </Text>
-            {f.count > 0 && (
-              <View style={[styles.filterBadge, activeFilter === f.key && styles.filterBadgeActive]}>
-                <Text style={[styles.filterBadgeText, activeFilter === f.key && styles.filterBadgeTextActive]}>
-                  {f.count}
-                </Text>
-              </View>
-            )}
-          </TouchableOpacity>
-        ))}
+        {FILTERS.map(f => {
+          const isActive = activeFilter === f.key;
+          return (
+            <TouchableOpacity
+              key={f.key}
+              style={[
+                styles.filterChip,
+                { backgroundColor: colors.card, borderColor: colors.cardBorder },
+                isActive && { backgroundColor: colors.primary, borderColor: colors.primary },
+              ]}
+              onPress={() => setActiveFilter(f.key)}
+            >
+              <Text style={[styles.filterText, { color: colors.subtext }, isActive && { color: colors.textOnPrimary }]}>
+                {f.label}
+              </Text>
+              {f.count > 0 && (
+                <View style={[
+                  styles.filterBadge,
+                  { backgroundColor: colors.chipBackground },
+                  isActive && { backgroundColor: 'rgba(255,255,255,0.2)' },
+                ]}>
+                  <Text style={[
+                    styles.filterBadgeText,
+                    { color: colors.subtext },
+                    isActive && { color: colors.textOnPrimary },
+                  ]}>
+                    {f.count}
+                  </Text>
+                </View>
+              )}
+            </TouchableOpacity>
+          );
+        })}
       </View>
 
       {/* List */}

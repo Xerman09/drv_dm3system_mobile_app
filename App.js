@@ -4,33 +4,56 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AuthProvider } from './src/context/AuthContext';
+import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 import AppNavigator from './src/navigation/AppNavigator';
 
-export default function App() {
+function MainAppShell() {
+  const { colors, isDark } = useTheme();
+
+  React.useEffect(() => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      const styleId = 'drv-web-scrollbar-fix';
+      if (!document.getElementById(styleId)) {
+        const style = document.createElement('style');
+        style.id = styleId;
+        style.innerHTML = `
+          *::-webkit-scrollbar {
+            display: none !important;
+            width: 0 !important;
+            height: 0 !important;
+          }
+          * {
+            scrollbar-width: none !important;
+            -ms-overflow-style: none !important;
+          }
+        `;
+        document.head.appendChild(style);
+      }
+    }
+  }, []);
+
   const content = (
     <SafeAreaProvider style={{ flex: 1, width: '100%', height: '100%' }}>
-      <AuthProvider>
-        <StatusBar style="dark" />
-        <AppNavigator />
-      </AuthProvider>
+      <StatusBar style={isDark ? "light" : "dark"} />
+      <AppNavigator />
     </SafeAreaProvider>
   );
 
   if (Platform.OS === 'web') {
     return (
       <View style={styles.webShell}>
-        <View style={styles.phoneFrame}>
+        <View style={[styles.phoneFrame, { backgroundColor: colors.background, borderColor: isDark ? '#27272a' : '#1e293b' }]}>
           {/* Hardware Top Bezel & Status Bar */}
-          <View style={styles.statusBar}>
-            <Text style={styles.statusTime}>9:41</Text>
+          <View style={[styles.statusBar, { backgroundColor: colors.surface }]}>
+            <Text style={[styles.statusTime, { color: colors.text }]}>9:41</Text>
             <View style={styles.dynamicIsland}>
               <View style={styles.cameraLens} />
             </View>
             <View style={styles.statusIcons}>
-              <Ionicons name="cellular" size={13} color="#000000" />
-              <Ionicons name="wifi" size={13} color="#000000" />
-              <View style={styles.batteryPill}>
-                <View style={styles.batteryFill} />
+              <Ionicons name="cellular" size={13} color={colors.text} />
+              <Ionicons name="wifi" size={13} color={colors.text} />
+              <View style={[styles.batteryPill, { borderColor: colors.text }]}>
+                <View style={[styles.batteryFill, { backgroundColor: colors.text }]} />
               </View>
             </View>
           </View>
@@ -41,8 +64,8 @@ export default function App() {
           </View>
 
           {/* Modern Mobile Home Indicator */}
-          <View style={styles.homeIndicatorBar}>
-            <View style={styles.homeIndicatorPill} />
+          <View style={[styles.homeIndicatorBar, { backgroundColor: colors.surface }]}>
+            <View style={[styles.homeIndicatorPill, { backgroundColor: isDark ? 'rgba(255,255,255,0.3)' : 'rgba(0,0,0,0.2)' }]} />
           </View>
         </View>
       </View>
@@ -50,6 +73,16 @@ export default function App() {
   }
 
   return content;
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <ThemeProvider>
+        <MainAppShell />
+      </ThemeProvider>
+    </AuthProvider>
+  );
 }
 
 const styles = StyleSheet.create({

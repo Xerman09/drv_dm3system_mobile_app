@@ -11,9 +11,11 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 
 export default function ProfileScreen({ navigation }) {
   const { user, logout } = useAuth();
+  const { colors, accentId, setAccent, toggleMode, isDark, presets } = useTheme();
 
   function handleLogout() {
     if (Platform.OS === 'web') {
@@ -44,11 +46,11 @@ export default function ProfileScreen({ navigation }) {
   ];
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { backgroundColor: colors.background }]}>
       {/* Header Bar */}
-      <View style={styles.headerBar}>
+      <View style={[styles.headerBar, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
         <TouchableOpacity
-          style={styles.backBtn}
+          style={[styles.backBtn, { backgroundColor: colors.chipBackground }]}
           onPress={() => {
             if (navigation?.canGoBack()) {
               navigation.goBack();
@@ -58,9 +60,9 @@ export default function ProfileScreen({ navigation }) {
           }}
           activeOpacity={0.7}
         >
-          <Ionicons name="arrow-back" size={20} color="#09090b" />
+          <Ionicons name="arrow-back" size={20} color={colors.text} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Account</Text>
+        <Text style={[styles.headerTitle, { color: colors.text }]}>Account</Text>
         <View style={{ width: 36 }} />
       </View>
 
@@ -70,42 +72,136 @@ export default function ProfileScreen({ navigation }) {
         showsVerticalScrollIndicator={false}
       >
         {/* User Identity Card */}
-        <View style={styles.identityCard}>
-          <View style={styles.avatarWrap}>
-            <Text style={styles.avatarLetter}>
+        <View style={[styles.identityCard, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
+          <View style={[styles.avatarWrap, { backgroundColor: colors.primary }]}>
+            <Text style={[styles.avatarLetter, { color: colors.textOnPrimary }]}>
               {(user?.username || 'R').charAt(0).toUpperCase()}
             </Text>
-            <View style={styles.statusDot} />
+            <View style={[styles.statusDot, { borderColor: colors.surface }]} />
           </View>
 
           <View style={styles.identityDetails}>
-            <Text style={styles.userName}>{user?.username || 'Rider'}</Text>
-            <Text style={styles.userSub}>{user?.email || user?.business_name || 'DM3 Delivery System'}</Text>
+            <Text style={[styles.userName, { color: colors.text }]}>{user?.username || 'Rider'}</Text>
+            <Text style={[styles.userSub, { color: colors.subtext }]}>
+              {user?.email || user?.business_name || 'DM3 Delivery System'}
+            </Text>
             <View style={styles.badgeRow}>
-              <View style={styles.badgePill}>
-                <View style={styles.badgeDot} />
-                <Text style={styles.badgeText}>Active Session</Text>
+              <View style={[styles.badgePill, { backgroundColor: colors.tint, borderColor: colors.tintBorder, borderWidth: 1 }]}>
+                <View style={[styles.badgeDot, { backgroundColor: colors.primary }]} />
+                <Text style={[styles.badgeText, { color: colors.primary }]}>Active Session</Text>
               </View>
             </View>
           </View>
         </View>
 
+        {/* Section: Appearance & Color Theme */}
+        <View style={styles.section}>
+          <Text style={[styles.sectionHeader, { color: colors.muted }]}>Appearance & Colors</Text>
+          <View style={[styles.cardGroup, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
+            
+            {/* Mode Switcher */}
+            <View style={styles.tableRow}>
+              <View style={[styles.iconBox, { backgroundColor: colors.chipBackground }]}>
+                <Ionicons name={isDark ? "moon" : "sunny"} size={15} color={colors.primary} />
+              </View>
+              <View style={styles.rowInfo}>
+                <Text style={[styles.rowLabel, { color: colors.subtext }]}>Interface Style</Text>
+                <Text style={[styles.rowValue, { color: colors.text }]}>
+                  {isDark ? 'Dark Mode' : 'Light Mode'}
+                </Text>
+              </View>
+              <View style={[styles.modeSegment, { backgroundColor: colors.chipBackground, borderColor: colors.cardBorder }]}>
+                <TouchableOpacity
+                  style={[
+                    styles.modeBtn,
+                    !isDark && [styles.modeBtnActive, { backgroundColor: colors.surface, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 3 }],
+                  ]}
+                  onPress={() => isDark && toggleMode()}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name="sunny-outline" size={12} color={!isDark ? colors.text : colors.muted} />
+                  <Text style={[styles.modeBtnText, { color: !isDark ? colors.text : colors.muted }]}>Light</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.modeBtn,
+                    isDark && [styles.modeBtnActive, { backgroundColor: colors.surface, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 3 }],
+                  ]}
+                  onPress={() => !isDark && toggleMode()}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name="moon-outline" size={12} color={isDark ? colors.text : colors.muted} />
+                  <Text style={[styles.modeBtnText, { color: isDark ? colors.text : colors.muted }]}>Dark</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            <View style={[styles.rowDivider, { backgroundColor: colors.border }]} />
+
+            {/* Accent Swatches */}
+            <View style={{ paddingHorizontal: 14, paddingTop: 14, paddingBottom: 16 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                <Text style={[styles.rowLabel, { color: colors.subtext }]}>Color Palette</Text>
+                <View style={[styles.activeAccentTag, { backgroundColor: colors.tint, borderColor: colors.tintBorder, borderWidth: 1 }]}>
+                  <Text style={[styles.activeAccentText, { color: colors.primary }]}>{colors.name}</Text>
+                </View>
+              </View>
+
+              <View style={styles.swatchGrid}>
+                {presets.map((preset) => {
+                  const isSelected = preset.id === accentId;
+                  return (
+                    <TouchableOpacity
+                      key={preset.id}
+                      style={[
+                        styles.swatchCard,
+                        { backgroundColor: colors.chipBackground },
+                        isSelected && [
+                          styles.swatchCardActive,
+                          { borderColor: colors.primary, backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : colors.tint },
+                        ],
+                      ]}
+                      onPress={() => setAccent(preset.id)}
+                      activeOpacity={0.7}
+                    >
+                      <View style={[styles.swatchDot, { backgroundColor: preset.swatch }]}>
+                        {isSelected && (
+                          <Ionicons name="checkmark" size={11} color="#ffffff" />
+                        )}
+                      </View>
+                      <Text
+                        style={[
+                          styles.swatchLabel,
+                          { color: isSelected ? colors.primary : colors.subtext, fontWeight: isSelected ? '700' : '500' },
+                        ]}
+                      >
+                        {preset.name}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+
+          </View>
+        </View>
+
         {/* Section: Account Details */}
         <View style={styles.section}>
-          <Text style={styles.sectionHeader}>Rider Information</Text>
-          <View style={styles.cardGroup}>
+          <Text style={[styles.sectionHeader, { color: colors.muted }]}>Rider Information</Text>
+          <View style={[styles.cardGroup, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
             {INFO_ROWS.map((row, idx) => (
               <View key={idx}>
                 <View style={styles.tableRow}>
-                  <View style={styles.iconBox}>
-                    <Ionicons name={row.icon} size={15} color="#52525b" />
+                  <View style={[styles.iconBox, { backgroundColor: colors.chipBackground }]}>
+                    <Ionicons name={row.icon} size={15} color={colors.subtext} />
                   </View>
                   <View style={styles.rowInfo}>
-                    <Text style={styles.rowLabel}>{row.label}</Text>
-                    <Text style={styles.rowValue}>{row.value}</Text>
+                    <Text style={[styles.rowLabel, { color: colors.subtext }]}>{row.label}</Text>
+                    <Text style={[styles.rowValue, { color: colors.text }]}>{row.value}</Text>
                   </View>
                 </View>
-                {idx < INFO_ROWS.length - 1 && <View style={styles.rowDivider} />}
+                {idx < INFO_ROWS.length - 1 && <View style={[styles.rowDivider, { backgroundColor: colors.border }]} />}
               </View>
             ))}
           </View>
@@ -113,15 +209,15 @@ export default function ProfileScreen({ navigation }) {
 
         {/* Section: Network & Server */}
         <View style={styles.section}>
-          <Text style={styles.sectionHeader}>Service Connection</Text>
-          <View style={styles.cardGroup}>
+          <Text style={[styles.sectionHeader, { color: colors.muted }]}>Service Connection</Text>
+          <View style={[styles.cardGroup, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
             <View style={styles.tableRow}>
-              <View style={styles.iconBox}>
-                <Ionicons name="server-outline" size={15} color="#52525b" />
+              <View style={[styles.iconBox, { backgroundColor: colors.chipBackground }]}>
+                <Ionicons name="server-outline" size={15} color={colors.subtext} />
               </View>
               <View style={styles.rowInfo}>
-                <Text style={styles.rowLabel}>API Gateway</Text>
-                <Text style={styles.rowValue} numberOfLines={1}>{serverUrl}</Text>
+                <Text style={[styles.rowLabel, { color: colors.subtext }]}>API Gateway</Text>
+                <Text style={[styles.rowValue, { color: colors.text }]} numberOfLines={1}>{serverUrl}</Text>
               </View>
               <View style={styles.onlineBadge}>
                 <View style={styles.onlinePing} />
@@ -133,8 +229,8 @@ export default function ProfileScreen({ navigation }) {
 
         {/* Section: Support */}
         <View style={styles.section}>
-          <Text style={styles.sectionHeader}>Support & Resources</Text>
-          <View style={styles.cardGroup}>
+          <Text style={[styles.sectionHeader, { color: colors.muted }]}>Support & Resources</Text>
+          <View style={[styles.cardGroup, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
             {HELP_ROWS.map((row, idx) => (
               <View key={idx}>
                 <TouchableOpacity
@@ -142,13 +238,13 @@ export default function ProfileScreen({ navigation }) {
                   onPress={row.action}
                   activeOpacity={0.6}
                 >
-                  <View style={styles.iconBox}>
-                    <Ionicons name={row.icon} size={15} color="#52525b" />
+                  <View style={[styles.iconBox, { backgroundColor: colors.chipBackground }]}>
+                    <Ionicons name={row.icon} size={15} color={colors.subtext} />
                   </View>
-                  <Text style={[styles.rowValue, { flex: 1 }]}>{row.label}</Text>
-                  <Ionicons name="chevron-forward" size={16} color="#a1a1aa" />
+                  <Text style={[styles.rowValue, { flex: 1, color: colors.text }]}>{row.label}</Text>
+                  <Ionicons name="chevron-forward" size={16} color={colors.muted} />
                 </TouchableOpacity>
-                {idx < HELP_ROWS.length - 1 && <View style={styles.rowDivider} />}
+                {idx < HELP_ROWS.length - 1 && <View style={[styles.rowDivider, { backgroundColor: colors.border }]} />}
               </View>
             ))}
           </View>
@@ -157,7 +253,7 @@ export default function ProfileScreen({ navigation }) {
         {/* Section: Logout */}
         <View style={styles.section}>
           <TouchableOpacity
-            style={styles.signOutButton}
+            style={[styles.signOutButton, isDark && { backgroundColor: '#2a1215', borderColor: '#4c1d24' }]}
             onPress={handleLogout}
             activeOpacity={0.8}
           >
@@ -166,7 +262,7 @@ export default function ProfileScreen({ navigation }) {
           </TouchableOpacity>
         </View>
 
-        <Text style={styles.appVersion}>DRV Mobile v1.0.0 · DM3 Delivery Network</Text>
+        <Text style={[styles.appVersion, { color: colors.muted }]}>DRV Mobile v1.0.0 · DM3 Delivery Network</Text>
       </ScrollView>
     </View>
   );
@@ -175,7 +271,6 @@ export default function ProfileScreen({ navigation }) {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#fbfbfb',
   },
   headerBar: {
     flexDirection: 'row',
@@ -184,22 +279,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 12,
-    backgroundColor: '#ffffff',
     borderBottomWidth: 1,
-    borderBottomColor: '#f4f4f5',
   },
   backBtn: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#f4f4f5',
     alignItems: 'center',
     justifyContent: 'center',
   },
   headerTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#09090b',
     letterSpacing: -0.2,
   },
   scrollView: {
@@ -214,12 +305,10 @@ const styles = StyleSheet.create({
   identityCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ffffff',
     borderRadius: 18,
     padding: 18,
     marginBottom: 20,
     borderWidth: 1,
-    borderColor: '#e4e4e7',
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.03,
@@ -231,7 +320,6 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 30,
-    backgroundColor: '#09090b',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
@@ -239,7 +327,6 @@ const styles = StyleSheet.create({
   avatarLetter: {
     fontSize: 24,
     fontWeight: '700',
-    color: '#ffffff',
   },
   statusDot: {
     position: 'absolute',
@@ -250,7 +337,6 @@ const styles = StyleSheet.create({
     borderRadius: 6.5,
     backgroundColor: '#10b981',
     borderWidth: 2.5,
-    borderColor: '#ffffff',
   },
   identityDetails: {
     flex: 1,
@@ -258,13 +344,11 @@ const styles = StyleSheet.create({
   userName: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#09090b',
     marginBottom: 2,
     letterSpacing: -0.3,
   },
   userSub: {
     fontSize: 12,
-    color: '#71717a',
     fontWeight: '500',
     marginBottom: 8,
   },
@@ -276,7 +360,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#ecfdf5',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 999,
@@ -285,12 +368,10 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#10b981',
   },
   badgeText: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#047857',
   },
 
   // Sections
@@ -300,17 +381,14 @@ const styles = StyleSheet.create({
   sectionHeader: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#a1a1aa',
     textTransform: 'uppercase',
     letterSpacing: 0.6,
     marginBottom: 8,
     marginLeft: 4,
   },
   cardGroup: {
-    backgroundColor: '#ffffff',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#e4e4e7',
     overflow: 'hidden',
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 1 },
@@ -329,7 +407,6 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 8,
-    backgroundColor: '#f4f4f5',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -338,19 +415,80 @@ const styles = StyleSheet.create({
   },
   rowLabel: {
     fontSize: 11,
-    color: '#71717a',
     fontWeight: '500',
     marginBottom: 1,
   },
   rowValue: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#09090b',
   },
   rowDivider: {
     height: 1,
-    backgroundColor: '#f4f4f5',
     marginLeft: 54,
+  },
+
+  // Segmented Mode Switcher
+  modeSegment: {
+    flexDirection: 'row',
+    borderRadius: 999,
+    padding: 2,
+    borderWidth: 1,
+  },
+  modeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  modeBtnActive: {
+    borderRadius: 999,
+  },
+  modeBtnText: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
+
+  // Swatch Grid
+  activeAccentTag: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  activeAccentText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  swatchGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  swatchCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+    minWidth: '30%',
+    flex: 1,
+  },
+  swatchCardActive: {
+    borderWidth: 1.5,
+  },
+  swatchDot: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  swatchLabel: {
+    fontSize: 12,
   },
 
   // Online connection badge
@@ -396,7 +534,6 @@ const styles = StyleSheet.create({
   appVersion: {
     textAlign: 'center',
     fontSize: 11,
-    color: '#a1a1aa',
     fontWeight: '500',
     marginTop: 8,
   },

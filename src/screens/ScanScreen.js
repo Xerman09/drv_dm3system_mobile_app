@@ -16,10 +16,12 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { apiRequest } from '../config/api';
 
 export default function ScanScreen({ navigation }) {
   const { user } = useAuth();
+  const { colors, isDark } = useTheme();
   const [permission, requestPermission] = useCameraPermissions();
   const [scanned, setScanned] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -194,23 +196,23 @@ export default function ScanScreen({ navigation }) {
           activeOpacity={1}
           onPress={() => setManualModal(false)}
         />
-        <View style={styles.modalSheet}>
-          <View style={styles.modalHandle} />
-          <Text style={styles.modalTitle}>Enter Barcode</Text>
+        <View style={[styles.modalSheet, { backgroundColor: colors.surface, borderTopColor: colors.cardBorder, borderTopWidth: 1 }]}>
+          <View style={[styles.modalHandle, { backgroundColor: isDark ? '#3f3f46' : '#e5e5ea' }]} />
+          <Text style={[styles.modalTitle, { color: colors.text }]}>Enter Barcode</Text>
           <TextInput
-            style={styles.modalInput}
+            style={[styles.modalInput, { backgroundColor: colors.inputBackground, color: colors.text, borderColor: colors.cardBorder }]}
             placeholder="e.g. 24000122"
-            placeholderTextColor="#aeaeb2"
+            placeholderTextColor={colors.muted}
             value={manualCode}
             onChangeText={setManualCode}
             autoFocus
             keyboardType="number-pad"
           />
-          <TouchableOpacity style={styles.modalBtn} onPress={handleManualSubmit}>
-            <Text style={styles.modalBtnText}>Look Up</Text>
+          <TouchableOpacity style={[styles.modalBtn, { backgroundColor: colors.primary }]} onPress={handleManualSubmit}>
+            <Text style={[styles.modalBtnText, { color: colors.textOnPrimary }]}>Look Up</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setManualModal(false)}>
-            <Text style={styles.modalCancelText}>Cancel</Text>
+            <Text style={[styles.modalCancelText, { color: colors.subtext }]}>Cancel</Text>
           </TouchableOpacity>
         </View>
       </Modal>
@@ -218,31 +220,31 @@ export default function ScanScreen({ navigation }) {
       {/* Result Modal */}
       <Modal visible={!!scannedItem} transparent animationType="slide">
         <View style={styles.resultOverlay}>
-          <View style={styles.resultSheet}>
-            <View style={styles.resultHandle} />
+          <View style={[styles.resultSheet, { backgroundColor: colors.surface, borderTopColor: colors.cardBorder, borderTopWidth: 1 }]}>
+            <View style={[styles.resultHandle, { backgroundColor: isDark ? '#3f3f46' : '#e5e5ea' }]} />
 
-            <View style={styles.resultCheck}>
+            <View style={[styles.resultCheck, isDark && { backgroundColor: 'rgba(52, 199, 89, 0.15)' }]}>
               <Ionicons name="checkmark" size={24} color="#34c759" />
             </View>
-            <Text style={styles.resultVerified}>Barcode Verified</Text>
-            <Text style={styles.resultBarcode}>#{scannedItem?.barcode}</Text>
+            <Text style={[styles.resultVerified, { color: colors.subtext }]}>Barcode Verified</Text>
+            <Text style={[styles.resultBarcode, { color: colors.text }]}>#{scannedItem?.barcode}</Text>
 
-            <View style={styles.resultInfo}>
-              <Text style={styles.resultName}>{scannedItem?.patient_name || 'Patient'}</Text>
+            <View style={[styles.resultInfo, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
+              <Text style={[styles.resultName, { color: colors.text }]}>{scannedItem?.patient_name || 'Patient'}</Text>
               <View style={styles.resultAddrRow}>
-                <Ionicons name="location-sharp" size={13} color="#aeaeb2" />
-                <Text style={styles.resultAddr} numberOfLines={2}>
+                <Ionicons name="location-sharp" size={13} color={colors.subtext} />
+                <Text style={[styles.resultAddr, { color: colors.subtext }]} numberOfLines={2}>
                   {scannedItem?.full_address || scannedItem?.address || '—'}
                 </Text>
               </View>
               <View style={styles.resultMeta}>
-                <Text style={styles.resultMetaItem}>Route: {scannedItem?.route || 'Standard'}</Text>
-                <Text style={[styles.resultMetaItem, { color: '#3a3af4' }]}>{scannedItem?.status}</Text>
+                <Text style={[styles.resultMetaItem, { color: colors.subtext }]}>Route: {scannedItem?.route || 'Standard'}</Text>
+                <Text style={[styles.resultMetaItem, { color: colors.primary }]}>{scannedItem?.status}</Text>
               </View>
             </View>
 
             <TouchableOpacity
-              style={styles.resultPrimaryBtn}
+              style={[styles.resultPrimaryBtn, { backgroundColor: colors.primary }]}
               onPress={() => {
                 const bc = scannedItem.barcode;
                 setScannedItem(null);
@@ -250,15 +252,15 @@ export default function ScanScreen({ navigation }) {
                 navigation.navigate('Receiving', { barcode: bc });
               }}
             >
-              <Text style={styles.resultPrimaryText}>Deliver / POD</Text>
-              <Ionicons name="arrow-forward" size={15} color="#fff" />
+              <Text style={[styles.resultPrimaryText, { color: colors.textOnPrimary }]}>Deliver / POD</Text>
+              <Ionicons name="arrow-forward" size={15} color={colors.textOnPrimary} />
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={styles.resultSecondaryBtn}
+              style={[styles.resultSecondaryBtn, { backgroundColor: colors.chipBackground }]}
               onPress={() => { setScannedItem(null); setScanned(false); }}
             >
-              <Text style={styles.resultSecondaryText}>Scan Another</Text>
+              <Text style={[styles.resultSecondaryText, { color: colors.subtext }]}>Scan Another</Text>
             </TouchableOpacity>
           </View>
         </View>

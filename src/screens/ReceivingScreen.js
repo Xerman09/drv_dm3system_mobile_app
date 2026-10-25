@@ -14,10 +14,12 @@ import { WebView } from 'react-native-webview';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { apiRequest } from '../config/api';
 
 export default function ReceivingScreen({ navigation, route }) {
   const { user } = useAuth();
+  const { colors, isDark } = useTheme();
   const barcode = route?.params?.barcode;
 
   const [delivery, setDelivery]         = useState(null);
@@ -198,14 +200,14 @@ export default function ReceivingScreen({ navigation, route }) {
   const isDone = (delivery?.status || '').toUpperCase() === 'DELIVERED';
 
   return (
-    <ScrollView style={styles.root} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+    <ScrollView style={[styles.root, { backgroundColor: colors.background }]} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
 
       {/* Nav bar */}
-      <View style={styles.navBar}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="chevron-back" size={20} color="#0a0a0f" />
+      <View style={[styles.navBar, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
+        <TouchableOpacity style={[styles.backBtn, { backgroundColor: colors.chipBackground }]} onPress={() => navigation.goBack()}>
+          <Ionicons name="chevron-back" size={20} color={colors.text} />
         </TouchableOpacity>
-        <Text style={styles.navTitle}>#{barcode}</Text>
+        <Text style={[styles.navTitle, { color: colors.text }]}>#{barcode}</Text>
         {!isDone && (
           <TouchableOpacity
             style={styles.cancelBtn}
@@ -222,22 +224,22 @@ export default function ReceivingScreen({ navigation, route }) {
       </View>
 
       {/* Delivery Info */}
-      <View style={styles.card}>
+      <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
         <View style={styles.cardLabelRow}>
-          <Text style={styles.cardLabel}>Delivery Info</Text>
-          <View style={[styles.statusPill, isDone ? styles.statusPillDone : styles.statusPillActive]}>
-            <View style={[styles.statusDot, isDone ? styles.statusDotDone : styles.statusDotActive]} />
-            <Text style={[styles.statusText, isDone ? styles.statusTextDone : styles.statusTextActive]}>
+          <Text style={[styles.cardLabel, { color: colors.subtext }]}>Delivery Info</Text>
+          <View style={[styles.statusPill, isDone ? [styles.statusPillDone, isDark && { backgroundColor: '#27272a', borderColor: '#3f3f46' }] : [styles.statusPillActive, { backgroundColor: colors.tint, borderColor: colors.tintBorder }]]}>
+            <View style={[styles.statusDot, isDone ? styles.statusDotDone : [styles.statusDotActive, { backgroundColor: colors.primary }]]} />
+            <Text style={[styles.statusText, isDone ? [styles.statusTextDone, isDark && { color: '#a1a1aa' }] : [styles.statusTextActive, { color: colors.primary }]]}>
               {isDone ? 'Delivered' : 'Active'}
             </Text>
           </View>
         </View>
 
-        <Text style={styles.infoName}>{delivery?.patient_name || '—'}</Text>
+        <Text style={[styles.infoName, { color: colors.text }]}>{delivery?.patient_name || '—'}</Text>
 
         <View style={styles.infoRow}>
-          <Ionicons name="location-sharp" size={13} color="#aeaeb2" />
-          <Text style={styles.infoVal}>
+          <Ionicons name="location-sharp" size={13} color={colors.subtext} />
+          <Text style={[styles.infoVal, { color: colors.subtext }]}>
             {delivery?.full_address || delivery?.address || 'No address'}
           </Text>
         </View>
@@ -248,17 +250,17 @@ export default function ReceivingScreen({ navigation, route }) {
             { label: 'Driver', val: delivery?.delivered_by || user?.username || '—' },
             { label: 'Date', val: delivery?.deliver_date || 'Today' },
           ].map((item, i) => (
-            <View key={i} style={styles.infoGridItem}>
-              <Text style={styles.infoGridLabel}>{item.label}</Text>
-              <Text style={styles.infoGridVal}>{item.val}</Text>
+            <View key={i} style={[styles.infoGridItem, { backgroundColor: colors.chipBackground }]}>
+              <Text style={[styles.infoGridLabel, { color: colors.subtext }]}>{item.label}</Text>
+              <Text style={[styles.infoGridVal, { color: colors.text }]}>{item.val}</Text>
             </View>
           ))}
         </View>
 
         {delivery?.note ? (
-          <View style={styles.noteBox}>
-            <Ionicons name="document-text-outline" size={13} color="#6e6e73" />
-            <Text style={styles.noteText}>{delivery.note}</Text>
+          <View style={[styles.noteBox, { backgroundColor: colors.chipBackground }]}>
+            <Ionicons name="document-text-outline" size={13} color={colors.subtext} />
+            <Text style={[styles.noteText, { color: colors.subtext }]}>{delivery.note}</Text>
           </View>
         ) : null}
       </View>
