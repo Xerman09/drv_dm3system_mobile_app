@@ -31,17 +31,17 @@ export default function CelebrationModal({ onDismiss }) {
           toValue: 1,
           friction: 6,
           tension: 70,
-          useNativeDriver: true,
+          useNativeDriver: Platform.OS !== 'web',
         }),
         Animated.timing(opacityAnim, {
           toValue: 1,
           duration: 250,
-          useNativeDriver: true,
+          useNativeDriver: Platform.OS !== 'web',
         }),
         Animated.spring(floatAnim, {
           toValue: 0,
           friction: 6,
-          useNativeDriver: true,
+          useNativeDriver: Platform.OS !== 'web',
         }),
       ]).start();
     }
