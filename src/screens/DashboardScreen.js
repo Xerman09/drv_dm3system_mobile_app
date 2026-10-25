@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -11,6 +11,7 @@ import {
   Alert,
   Platform,
   Linking,
+  Animated,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
@@ -25,6 +26,34 @@ export default function DashboardScreen({ navigation }) {
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState('ALL');
+  const [showMetrics, setShowMetrics] = useState(true);
+  const lastScrollY = useRef(0);
+  const metricsAnim = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    Animated.timing(metricsAnim, {
+      toValue: showMetrics ? 1 : 0,
+      duration: 220,
+      useNativeDriver: false,
+    }).start();
+  }, [showMetrics]);
+
+  const handleScroll = useCallback((e) => {
+    const currentY = e.nativeEvent.contentOffset.y;
+    const diff = currentY - lastScrollY.current;
+
+    if (currentY <= 15) {
+      // At the top: always show the cards
+      setShowMetrics(true);
+    } else if (diff > 8 && currentY > 30) {
+      // Scrolling down: hide the cards to maximize stop view
+      setShowMetrics(false);
+    } else if (diff < -10) {
+      // Scrolling up: reveal the cards
+      setShowMetrics(true);
+    }
+    lastScrollY.current = currentY;
+  }, []);
 
   const fetchDeliveries = useCallback(async (isRefresh = false) => {
     if (!user) return;
@@ -324,8 +353,30 @@ export default function DashboardScreen({ navigation }) {
         </TouchableOpacity>
       </View>
 
-      {/* Metrics */}
-      <View style={[styles.metrics, { backgroundColor: isDark ? colors.surface : '#ffffff', borderBottomColor: colors.border }]}>
+      {/* Metrics (collapsible on scroll down) */}
+      <Animated.View
+        style={[
+          styles.metrics,
+          {
+            backgroundColor: isDark ? colors.surface : '#ffffff',
+            borderBottomColor: colors.border,
+            maxHeight: metricsAnim.interpolate({
+              inputRange: [0, 1],
+              outputRange: [0, 130],
+            }),
+            opacity: metricsAnim,
+            paddingVertical: metricsAnim.interpolate({
+              inputRange: [0, 1],
+              outputRange: [0, 12],
+            }),
+            borderBottomWidth: metricsAnim.interpolate({
+              inputRange: [0, 1],
+              outputRange: [0, 1],
+            }),
+            overflow: 'hidden',
+          },
+        ]}
+      >
         {[
           {
             key: 'ALL',
@@ -462,7 +513,7 @@ export default function DashboardScreen({ navigation }) {
             </TouchableOpacity>
           );
         })}
-      </View>
+      </Animated.View>
 
       {/* Search */}
       <View style={[styles.searchRow, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
@@ -529,6 +580,8 @@ export default function DashboardScreen({ navigation }) {
           keyExtractor={item => String(item.barcode || item.id || Math.random())}
           renderItem={renderItem}
           contentContainerStyle={styles.list}
+          onScroll={handleScroll}
+          scrollEventThrottle={16}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
