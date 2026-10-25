@@ -69,28 +69,55 @@ export default function DashboardScreen({ navigation }) {
     );
   });
 
+  function splitAddress(full) {
+    if (!full) return { street: 'Address not specified', locality: '' };
+    const parts = full.split(',').map(p => p.trim()).filter(Boolean);
+    if (parts.length > 1) {
+      return { street: parts[0], locality: parts.slice(1).join(', ') };
+    }
+    return { street: full, locality: '' };
+  }
+
+  function formatRecipient(name, barcode) {
+    if (!name) return `Order #${barcode || '—'}`;
+    const t = String(name).trim();
+    if (/^[\d\s,.-]+$/.test(t)) {
+      return `Delivery #${barcode || '—'}`;
+    }
+    if (t.includes(',')) {
+      const parts = t.split(',').map(s => s.trim());
+      if (parts.length >= 2 && parts[0] && parts[1]) {
+        const tc = w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+        return `${tc(parts[1])} ${tc(parts[0])}`;
+      }
+    }
+    return t;
+  }
+
   function renderItem({ item, index }) {
     const isDone = (item.status || '').toUpperCase() === 'DELIVERED';
     const phone  = item.phone || item.contact_number;
 
-    const rawName = item.patient_name ? String(item.patient_name).trim() : '';
-    const cleanName = (!rawName || /^[\d\s,.-]+$/.test(rawName))
-      ? `Patient Order #${item.barcode || '—'}`
-      : rawName;
-
-    const rawRoute = item.route ? String(item.route).trim() : '';
-    const cleanRoute = (!rawRoute || /^[*\s_.-]+$/.test(rawRoute))
-      ? 'Priority Delivery'
-      : rawRoute;
+    const { street, locality } = splitAddress(item.full_address || item.address);
+    const recipientTitle = formatRecipient(item.patient_name, item.barcode);
+    const cleanRoute = (!item.route || /^[*\s_.-]+$/.test(item.route)) ? 'Priority Route' : item.route;
 
     return (
-      <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
-        {/* Card Top */}
-        <View style={styles.cardTop}>
-          <View style={styles.cardTopLeft}>
+      <View
+        style={[
+          styles.card,
+          {
+            backgroundColor: isDark ? '#141417' : '#ffffff',
+            borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : '#e4e4e7',
+          },
+        ]}
+      >
+        {/* Top Header: Stop Sequence + Route Tag + Status */}
+        <View style={styles.cardHeader}>
+          <View style={styles.cardHeaderLeft}>
             <View
               style={[
-                styles.seqDot,
+                styles.stopSeqBadge,
                 isDone
                   ? { backgroundColor: isDark ? '#27272a' : '#f4f4f5' }
                   : { backgroundColor: colors.primary },
@@ -98,44 +125,45 @@ export default function DashboardScreen({ navigation }) {
             >
               <Text
                 style={[
-                  styles.seqNum,
+                  styles.stopSeqText,
                   { color: isDone ? (isDark ? '#a1a1aa' : '#71717a') : colors.textOnPrimary },
                 ]}
               >
                 {index + 1}
               </Text>
             </View>
-            <View>
-              <Text style={[styles.barcodeNum, { color: colors.text }]}>#{item.barcode || '—'}</Text>
-              <Text style={[styles.routeLabel, { color: colors.subtext }]}>{cleanRoute}</Text>
+
+            <View style={[styles.routePillTag, { backgroundColor: isDark ? '#1f1f23' : '#f4f4f5' }]}>
+              <Text style={[styles.routePillText, { color: colors.subtext }]}>
+                {cleanRoute}
+              </Text>
             </View>
           </View>
 
+          {/* Status Badge */}
           <View
             style={[
-              styles.statusPill,
+              styles.statusBadgePill,
               isDone
                 ? {
-                    backgroundColor: isDark ? '#27272a' : '#f4f4f5',
+                    backgroundColor: isDark ? 'rgba(39, 39, 42, 0.6)' : '#f4f4f5',
                     borderColor: isDark ? '#3f3f46' : '#e4e4e7',
-                    borderWidth: 1,
                   }
                 : {
-                    backgroundColor: isDark ? 'rgba(37, 99, 235, 0.15)' : colors.tint,
-                    borderColor: isDark ? 'rgba(37, 99, 235, 0.3)' : colors.tintBorder,
-                    borderWidth: 1,
+                    backgroundColor: isDark ? 'rgba(255, 255, 255, 0.05)' : colors.tint,
+                    borderColor: isDark ? 'rgba(255, 255, 255, 0.12)' : colors.tintBorder,
                   },
             ]}
           >
             <View
               style={[
-                styles.statusDot,
+                styles.statusPulseDot,
                 { backgroundColor: isDone ? (isDark ? '#71717a' : '#a1a1aa') : colors.primary },
               ]}
             />
             <Text
               style={[
-                styles.statusText,
+                styles.statusBadgeLabel,
                 { color: isDone ? (isDark ? '#a1a1aa' : '#71717a') : colors.primary },
               ]}
             >
@@ -144,79 +172,122 @@ export default function DashboardScreen({ navigation }) {
           </View>
         </View>
 
-        {/* Divider */}
-        <View style={[styles.divider, { backgroundColor: colors.border }]} />
-
-        {/* Patient & Address */}
-        <Text style={[styles.patientName, { color: colors.text }]}>{cleanName}</Text>
-        <View style={styles.addressRow}>
-          <Ionicons name="location-sharp" size={13} color={colors.subtext} />
-          <Text style={[styles.addressText, { color: colors.subtext }]} numberOfLines={2}>
-            {item.full_address || item.address || 'Address not specified'}
+        {/* Recipient & Barcode identity */}
+        <View style={styles.recipientRow}>
+          <Text style={[styles.recipientTitle, { color: colors.text }]} numberOfLines={1}>
+            {recipientTitle}
           </Text>
+          <View style={[styles.barcodeChip, { backgroundColor: isDark ? '#1f1f23' : '#f4f4f5' }]}>
+            <Ionicons name="barcode-outline" size={13} color={colors.subtext} />
+            <Text style={[styles.barcodeChipText, { color: colors.text }]}>
+              #{item.barcode || '—'}
+            </Text>
+          </View>
         </View>
 
+        {/* Address Container (Sleek Inset Surface) */}
+        <View
+          style={[
+            styles.addressBox,
+            {
+              backgroundColor: isDark ? 'rgba(255, 255, 255, 0.03)' : '#f8fafc',
+              borderColor: isDark ? 'rgba(255, 255, 255, 0.06)' : '#eef2f6',
+            },
+          ]}
+        >
+          <View style={[styles.addressIconWrap, { backgroundColor: isDark ? '#27272a' : '#ffffff' }]}>
+            <Ionicons name="location-sharp" size={14} color={colors.primary} />
+          </View>
+          <View style={styles.addressContent}>
+            <Text style={[styles.addressStreet, { color: colors.text }]} numberOfLines={1}>
+              {street}
+            </Text>
+            {locality ? (
+              <Text style={[styles.addressLocality, { color: colors.subtext }]} numberOfLines={1}>
+                {locality}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+
+        {/* Optional Note pill */}
         {item.note ? (
-          <View style={styles.noteRow}>
-            <Ionicons name="document-text-outline" size={12} color={colors.subtext} />
-            <Text style={[styles.noteText, { color: colors.subtext }]} numberOfLines={1}>{item.note}</Text>
+          <View
+            style={[
+              styles.noteContainer,
+              {
+                backgroundColor: isDark ? 'rgba(254, 240, 138, 0.08)' : '#fffbeb',
+                borderColor: isDark ? 'rgba(254, 240, 138, 0.2)' : '#fef08a',
+              },
+            ]}
+          >
+            <Ionicons name="document-text-outline" size={13} color={isDark ? '#fde047' : '#b45309'} />
+            <Text
+              style={[styles.noteMessage, { color: isDark ? '#fde047' : '#92400e' }]}
+              numberOfLines={1}
+            >
+              {item.note}
+            </Text>
           </View>
         ) : null}
 
-        {/* Actions */}
-        <View style={styles.actions}>
-          {phone && (
+        {/* Action Row */}
+        <View style={styles.cardActions}>
+          {phone ? (
             <TouchableOpacity
               style={[
-                styles.actionPill,
+                styles.iconActionBtn,
                 {
-                  backgroundColor: isDark ? '#27272a' : '#ffffff',
-                  borderColor: isDark ? '#3f3f46' : '#e4e4e7',
+                  backgroundColor: isDark ? '#202024' : '#f4f4f5',
+                  borderColor: isDark ? '#2e2e34' : '#e4e4e7',
                 },
               ]}
               onPress={() => Linking.openURL(`tel:${phone}`)}
+              activeOpacity={0.7}
             >
-              <Ionicons name="call-outline" size={14} color={isDark ? '#f4f4f5' : '#09090b'} />
+              <Ionicons name="call-outline" size={15} color={colors.text} />
             </TouchableOpacity>
-          )}
+          ) : null}
 
           <TouchableOpacity
             style={[
-              styles.actionPill,
+              styles.iconActionBtn,
               {
-                backgroundColor: isDark ? '#27272a' : '#ffffff',
-                borderColor: isDark ? '#3f3f46' : '#e4e4e7',
+                backgroundColor: isDark ? '#202024' : '#f4f4f5',
+                borderColor: isDark ? '#2e2e34' : '#e4e4e7',
               },
             ]}
             onPress={() => navigation.navigate('RouteMap', { highlightBarcode: item.barcode })}
+            activeOpacity={0.7}
           >
-            <Ionicons name="map-outline" size={14} color={isDark ? '#f4f4f5' : '#09090b'} />
+            <Ionicons name="map-outline" size={15} color={colors.text} />
           </TouchableOpacity>
 
           <TouchableOpacity
             style={[
-              styles.actionMain,
+              styles.primaryActionBtn,
               isDone
                 ? {
                     backgroundColor: isDark ? '#27272a' : '#f4f4f5',
-                    borderWidth: 1,
                     borderColor: isDark ? '#3f3f46' : '#e4e4e7',
+                    borderWidth: 1,
                   }
                 : { backgroundColor: colors.primary },
             ]}
             onPress={() => navigation.navigate('Receiving', { barcode: item.barcode })}
+            activeOpacity={0.88}
           >
             <Text
               style={[
-                styles.actionMainText,
+                styles.primaryActionText,
                 { color: isDone ? (isDark ? '#e4e4e7' : '#27272a') : colors.textOnPrimary },
               ]}
             >
-              {isDone ? 'View POD' : 'Deliver'}
+              {isDone ? 'View POD' : 'Deliver Stop'}
             </Text>
             <Ionicons
-              name="arrow-forward"
-              size={13}
+              name={isDone ? "checkmark-circle-outline" : "arrow-forward"}
+              size={14}
               color={isDone ? (isDark ? '#e4e4e7' : '#27272a') : colors.textOnPrimary}
             />
           </TouchableOpacity>
@@ -254,17 +325,143 @@ export default function DashboardScreen({ navigation }) {
       </View>
 
       {/* Metrics */}
-      <View style={[styles.metrics, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
+      <View style={[styles.metrics, { backgroundColor: isDark ? colors.surface : '#ffffff', borderBottomColor: colors.border }]}>
         {[
-          { value: total, label: 'Assigned' },
-          { value: onRoute, label: 'Active' },
-          { value: done, label: 'Delivered' },
-        ].map((m, i) => (
-          <View key={i} style={[styles.metricCard, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
-            <Text style={[styles.metricValue, { color: colors.text }]}>{m.value}</Text>
-            <Text style={[styles.metricLabel, { color: colors.subtext }]}>{m.label}</Text>
-          </View>
-        ))}
+          {
+            key: 'ALL',
+            value: total,
+            label: 'Assigned',
+            icon: 'cube-outline',
+            activeIcon: 'cube',
+            badge: 'Total',
+            accentColor: colors.primary,
+          },
+          {
+            key: 'FOR DELIVERY',
+            value: onRoute,
+            label: 'Active',
+            icon: 'navigate-outline',
+            activeIcon: 'navigate',
+            badge: 'En Route',
+            accentColor: '#38bdf8',
+          },
+          {
+            key: 'DELIVERED',
+            value: done,
+            label: 'Delivered',
+            icon: 'checkmark-circle-outline',
+            activeIcon: 'checkmark-circle',
+            badge: total > 0 ? `${Math.round((done / total) * 100)}%` : '0%',
+            accentColor: '#10b981',
+          },
+        ].map((m) => {
+          const isSelected = activeFilter === m.key;
+          return (
+            <TouchableOpacity
+              key={m.key}
+              activeOpacity={0.75}
+              onPress={() => setActiveFilter(m.key)}
+              style={[
+                styles.metricCard,
+                {
+                  backgroundColor: isSelected
+                    ? (isDark ? 'rgba(255,255,255,0.05)' : (colors.tint || '#f8fafc'))
+                    : (isDark ? '#18181b' : '#ffffff'),
+                  borderColor: isSelected
+                    ? (m.key === 'ALL' ? colors.primary : m.accentColor)
+                    : (isDark ? '#27272a' : '#e4e4e7'),
+                },
+                isSelected && styles.metricCardActive,
+              ]}
+            >
+              {isSelected && (
+                <View
+                  style={[
+                    styles.metricActiveBar,
+                    { backgroundColor: m.key === 'ALL' ? colors.primary : m.accentColor },
+                  ]}
+                />
+              )}
+
+              <View style={styles.metricCardHeader}>
+                <View
+                  style={[
+                    styles.metricIconWrap,
+                    {
+                      backgroundColor: isSelected
+                        ? (isDark ? 'rgba(255,255,255,0.09)' : 'rgba(0,0,0,0.06)')
+                        : (isDark ? '#222227' : '#f4f4f5'),
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name={isSelected ? m.activeIcon : m.icon}
+                    size={13}
+                    color={
+                      isSelected
+                        ? (m.key === 'ALL' ? colors.primary : m.accentColor)
+                        : colors.subtext
+                    }
+                  />
+                </View>
+
+                {m.badge ? (
+                  <View
+                    style={[
+                      styles.metricMiniBadge,
+                      {
+                        backgroundColor: isSelected
+                          ? (isDark ? 'rgba(255,255,255,0.09)' : '#ffffff')
+                          : (isDark ? '#222227' : '#f4f4f5'),
+                      },
+                    ]}
+                  >
+                    {m.key === 'FOR DELIVERY' && onRoute > 0 && (
+                      <View style={[styles.pulseDot, { backgroundColor: m.accentColor }]} />
+                    )}
+                    <Text
+                      style={[
+                        styles.metricMiniBadgeText,
+                        {
+                          color: isSelected
+                            ? (m.key === 'ALL' ? colors.primary : m.accentColor)
+                            : colors.subtext,
+                        },
+                      ]}
+                    >
+                      {m.badge}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+
+              <Text
+                style={[
+                  styles.metricValue,
+                  {
+                    color: isSelected
+                      ? colors.text
+                      : (isDark ? '#e4e4e7' : '#18181b'),
+                  },
+                ]}
+              >
+                {m.value}
+              </Text>
+              <Text
+                style={[
+                  styles.metricLabel,
+                  {
+                    color: isSelected
+                      ? (isDark ? '#d4d4d8' : '#3f3f46')
+                      : colors.subtext,
+                  },
+                ]}
+              >
+                {m.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
 
       {/* Search */}
@@ -411,31 +608,74 @@ const styles = StyleSheet.create({
   metrics: {
     flexDirection: 'row',
     paddingHorizontal: 16,
-    paddingVertical: 14,
-    backgroundColor: '#ffffff',
+    paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#f4f4f5',
-    gap: 10,
+    gap: 8,
   },
   metricCard: {
     flex: 1,
-    backgroundColor: '#ffffff',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#e4e4e7',
+    borderRadius: 14,
+    borderWidth: 1.5,
+    paddingHorizontal: 10,
     paddingVertical: 10,
+    position: 'relative',
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  metricCardActive: {
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+  },
+  metricActiveBar: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 3,
+  },
+  metricCardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
+    marginBottom: 8,
+  },
+  metricIconWrap: {
+    width: 24,
+    height: 24,
+    borderRadius: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  metricMiniBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 5,
+  },
+  pulseDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    marginRight: 3,
+  },
+  metricMiniBadgeText: {
+    fontSize: 9,
+    fontWeight: '700',
+    letterSpacing: 0.2,
   },
   metricValue: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#09090b',
-    letterSpacing: -0.3,
+    fontSize: 22,
+    fontWeight: '800',
+    letterSpacing: -0.5,
   },
   metricLabel: {
     fontSize: 11,
-    color: '#71717a',
-    fontWeight: '500',
+    fontWeight: '600',
     marginTop: 2,
     letterSpacing: 0.1,
   },
@@ -525,151 +765,177 @@ const styles = StyleSheet.create({
 
   // Card
   card: {
-    backgroundColor: '#ffffff',
-    borderRadius: 12,
-    padding: 15,
+    borderRadius: 18,
+    padding: 16,
     borderWidth: 1,
-    borderColor: '#e4e4e7',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.02,
-    shadowRadius: 4,
-    elevation: 1,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+    marginBottom: 2,
   },
-  cardTop: {
+  cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
+    marginBottom: 12,
   },
-  cardTopLeft: {
+  cardHeaderLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  seqDot: {
-    width: 24,
-    height: 24,
-    borderRadius: 6,
-    backgroundColor: '#09090b',
+  stopSeqBadge: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  seqDotDone: {
-    backgroundColor: '#f4f4f5',
-  },
-  seqNum: {
+  stopSeqText: {
     fontSize: 11,
-    fontWeight: '700',
-    color: '#ffffff',
+    fontWeight: '800',
   },
-  seqNumDone: {
-    color: '#71717a',
-  },
-  barcodeNum: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#09090b',
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
-  },
-  routeLabel: {
-    fontSize: 11,
-    color: '#71717a',
-    fontWeight: '500',
-    marginTop: 1,
-  },
-
-  statusPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
+  routePillTag: {
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 5,
-    backgroundColor: '#f4f4f5',
+    borderRadius: 6,
   },
-  statusPillActive: { backgroundColor: '#f4f4f5' },
-  statusPillDone: { backgroundColor: '#f4f4f5' },
-  statusDot: { width: 4.5, height: 4.5, borderRadius: 2.25 },
-  statusDotActive: { backgroundColor: '#09090b' },
-  statusDotDone: { backgroundColor: '#a1a1aa' },
-  statusText: { fontSize: 10.5, fontWeight: '600' },
-  statusTextActive: { color: '#09090b' },
-  statusTextDone: { color: '#71717a' },
-
-  divider: {
-    height: 1,
-    backgroundColor: '#f4f4f5',
-    marginBottom: 10,
+  routePillText: {
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 0.2,
   },
-
-  patientName: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#09090b',
-    marginBottom: 2,
-    letterSpacing: -0.2,
-  },
-  addressRow: {
+  statusBadgePill: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 4,
-    marginBottom: 6,
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 3.5,
+    borderRadius: 999,
+    borderWidth: 1,
   },
-  addressText: {
-    fontSize: 12,
-    color: '#71717a',
+  statusPulseDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+  },
+  statusBadgeLabel: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    letterSpacing: 0.2,
+  },
+
+  // Recipient & Barcode
+  recipientRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+    gap: 8,
+  },
+  recipientTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    letterSpacing: -0.3,
     flex: 1,
-    lineHeight: 16,
   },
-  noteRow: {
+  barcodeChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    marginBottom: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 6,
   },
-  noteText: {
+  barcodeChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    letterSpacing: 0.3,
+  },
+
+  // Address Inset Box
+  addressBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginBottom: 12,
+    gap: 10,
+  },
+  addressIconWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  addressContent: {
+    flex: 1,
+  },
+  addressStreet: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    marginBottom: 1,
+  },
+  addressLocality: {
+    fontSize: 11,
+    fontWeight: '500',
+  },
+
+  // Note
+  noteContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+    borderWidth: 1,
+    marginBottom: 12,
+  },
+  noteMessage: {
     fontSize: 11.5,
-    color: '#71717a',
+    fontWeight: '500',
     flex: 1,
   },
 
-  // Actions
-  actions: {
+  // Card Actions
+  cardActions: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginTop: 8,
   },
-  actionPill: {
-    width: 36,
-    height: 36,
-    borderRadius: 8,
-    backgroundColor: '#ffffff',
+  iconActionBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#e4e4e7',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  actionMain: {
+  primaryActionBtn: {
     flex: 1,
-    height: 36,
-    borderRadius: 8,
-    backgroundColor: '#09090b',
+    height: 38,
+    borderRadius: 10,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
+    gap: 6,
+    paddingHorizontal: 14,
   },
-  actionMainDone: {
-    backgroundColor: '#f4f4f5',
-    borderWidth: 1,
-    borderColor: '#e4e4e7',
-  },
-  actionMainText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#ffffff',
+  primaryActionText: {
+    fontSize: 13,
+    fontWeight: '700',
+    letterSpacing: -0.1,
   },
 
   // States
