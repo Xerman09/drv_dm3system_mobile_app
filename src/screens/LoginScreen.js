@@ -141,29 +141,6 @@ export default function LoginScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* Top Status & Server Bar */}
-          <View style={styles.topBar}>
-            <TouchableOpacity
-              style={styles.serverPill}
-              onPress={() => setSettingsVisible(true)}
-              activeOpacity={0.8}
-            >
-              <View style={styles.statusDotLive} />
-              <Text style={styles.serverPillText} numberOfLines={1}>
-                {displayHost}
-              </Text>
-              <Ionicons name="options-outline" size={13} color="#64748b" />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.gearBtn}
-              onPress={() => setSettingsVisible(true)}
-              activeOpacity={0.7}
-              accessibilityLabel="Server Settings"
-            >
-              <Ionicons name="settings-outline" size={16} color="#64748b" />
-            </TouchableOpacity>
-          </View>
 
           {/* Ambient Brand Header */}
           <View style={styles.brandSection}>
