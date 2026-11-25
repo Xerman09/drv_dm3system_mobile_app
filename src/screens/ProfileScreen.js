@@ -182,6 +182,29 @@ export default function ProfileScreen({ navigation }) {
           </TouchableOpacity>
         </View>
 
+        {/* Section: Activity & Reports */}
+        <View style={styles.section}>
+          <Text style={[styles.sectionHeader, { color: colors.muted }]}>Activity & Reports</Text>
+          <View style={[styles.cardGroup, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
+            <TouchableOpacity
+              style={styles.tableRow}
+              onPress={() => navigation?.navigate('History')}
+              activeOpacity={0.6}
+            >
+              <View style={[styles.iconBox, { backgroundColor: colors.chipBackground }]}>
+                <Ionicons name="time-outline" size={16} color={colors.primary} />
+              </View>
+              <View style={styles.rowInfo}>
+                <Text style={[styles.rowValue, { color: colors.text, fontWeight: '600' }]}>Delivery History & Reports</Text>
+                <Text style={[styles.rowLabel, { color: colors.subtext, marginTop: 1 }]}>
+                  View past deliveries, proof & audit logs
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+            </TouchableOpacity>
+          </View>
+        </View>
+
         {/* Section: Appearance & Color Theme */}
         <View style={styles.section}>
           <Text style={[styles.sectionHeader, { color: colors.muted }]}>Appearance & Colors</Text>

@@ -14,12 +14,14 @@ import ScanScreen from '../screens/ScanScreen';
 import RouteMapScreen from '../screens/RouteMapScreen';
 import ReceivingScreen from '../screens/ReceivingScreen';
 import ProfileScreen from '../screens/ProfileScreen';
+import HistoryScreen from '../screens/HistoryScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
 const TABS = [
   { name: 'Deliveries', label: 'Deliveries', icon: 'cube', iconOutline: 'cube-outline' },
+  { name: 'History',    label: 'History',    icon: 'time', iconOutline: 'time-outline' },
   { name: 'Scan',       label: 'Scan',       icon: 'barcode', iconOutline: 'barcode-outline' },
   { name: 'RouteMap',   label: 'Map',        icon: 'map', iconOutline: 'map-outline' },
   { name: 'Profile',    label: 'Profile',    icon: 'person', iconOutline: 'person-outline' },
@@ -57,6 +59,7 @@ function MainTabs() {
       }}
     >
       <Tab.Screen name="Deliveries" component={DashboardScreen} options={{ tabBarLabel: 'Deliveries' }} />
+      <Tab.Screen name="History"    component={HistoryScreen}   options={{ tabBarLabel: 'History' }} />
       <Tab.Screen name="Scan"       component={ScanScreen}      options={{ tabBarLabel: 'Scan' }} />
       <Tab.Screen name="RouteMap"   component={RouteMapScreen}  options={{ tabBarLabel: 'Map' }} />
       <Tab.Screen name="Profile"    component={ProfileScreen}   options={{ tabBarLabel: 'Profile' }} />

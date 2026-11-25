@@ -453,7 +453,7 @@ const styles = StyleSheet.create({
   cardDesc: {
     fontSize: 13,
     color: '#6e6e73',
-    marginTop: -8,
+    marginTop: 4,
     marginBottom: 16,
   },
 

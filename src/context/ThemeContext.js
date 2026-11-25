@@ -121,8 +121,14 @@ export function ThemeProvider({ children }) {
   const currentAccent = THEME_PRESETS.find(p => p.id === accentId) || THEME_PRESETS[0];
   const isDark = mode === 'dark';
 
+  const isOnyxDark = isDark && currentAccent.id === 'onyx';
+
   const colors = {
     ...currentAccent,
+    primary: isOnyxDark ? '#f4f4f5' : currentAccent.primary,
+    primaryLight: isOnyxDark ? '#d4d4d8' : currentAccent.primaryLight,
+    textOnPrimary: isOnyxDark ? '#09090b' : currentAccent.textOnPrimary,
+    routePolyline: isOnyxDark ? '#38bdf8' : currentAccent.routePolyline,
     isDark,
     mode,
     background: isDark ? '#09090b' : '#fbfbfb',
