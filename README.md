@@ -59,7 +59,24 @@ npx expo start
 
 ## 📦 How to Generate the `.apk` File
 
-### Method 1: Cloud Build with EAS (Recommended — No Android Studio needed!)
+### Method 1: Automated GitHub Actions + EAS Cloud Build (Recommended)
+
+This repository includes a GitHub Actions workflow at `.github/workflows/eas-build-apk.yml` that builds the Android `.apk` using Expo Application Services (EAS) whenever code is pushed to `main` or triggered manually from the **Actions** tab.
+
+**One-time setup:**
+1. Create an Expo access token at https://expo.dev/settings/access-tokens.
+2. In your GitHub repository (`Xerman09/drv_dm3system_mobile_app`), go to **Settings → Secrets and variables → Actions → New repository secret**, add a secret named `EXPO_TOKEN`, and paste your token.
+3. Link the project to your Expo account once locally (so `app.json` has `extra.eas.projectId` and Android credentials are initialized):
+   ```bash
+   npx eas-cli login
+   npx eas-cli init
+   ```
+   Commit and push the updated `app.json`.
+4. Go to the GitHub **Actions** tab → **Build Android APK (EAS)** → **Run workflow** (with profile `preview`) or push a commit to `main`. Once finished, download the `.apk` from the EAS build link printed in the workflow logs or from your Expo dashboard.
+
+---
+
+### Method 2: Manual Cloud Build with EAS CLI (No Android Studio needed)
 
 The `eas.json` file is already configured with `"buildType": "apk"` in the `preview` profile:
 
