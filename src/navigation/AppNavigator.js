@@ -49,11 +49,19 @@ function MainTabs() {
           tabBarLabelStyle: styles.tabLabel,
           safeAreaInsets: { bottom: 8 },
           tabBarIcon: ({ focused }) => (
-            <Ionicons
-              name={focused ? tab.icon : tab.iconOutline}
-              size={19}
-              color={focused ? colors.primary : colors.muted}
-            />
+            <View style={styles.tabIconWrap}>
+              <View
+                style={[
+                  styles.tabActiveIndicator,
+                  { backgroundColor: focused ? colors.primary : 'transparent' },
+                ]}
+              />
+              <Ionicons
+                name={focused ? tab.icon : tab.iconOutline}
+                size={20}
+                color={focused ? colors.primary : colors.muted}
+              />
+            </View>
           ),
         };
       }}
@@ -69,11 +77,12 @@ function MainTabs() {
 
 export default function AppNavigator() {
   const { isAuthenticated, isLoading } = useAuth();
+  const { colors } = useTheme();
 
   if (isLoading) {
     return (
-      <View style={styles.loader}>
-        <ActivityIndicator size="small" color="#09090b" />
+      <View style={[styles.loader, { backgroundColor: colors.background }]}>
+        <ActivityIndicator size="small" color={colors.primary} />
       </View>
     );
   }
@@ -106,15 +115,26 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
   },
   tabBar: {
-    height: Platform.OS === 'ios' ? 84 : 64,
-    backgroundColor: '#ffffff',
+    height: Platform.OS === 'ios' ? 84 : 62,
     borderTopWidth: 1,
-    borderTopColor: '#f4f4f5',
     elevation: 0,
     shadowOpacity: 0,
   },
+  tabIconWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+    paddingTop: 4,
+  },
+  tabActiveIndicator: {
+    position: 'absolute',
+    top: -6,
+    width: 20,
+    height: 2,
+    borderRadius: 1,
+  },
   tabLabel: {
-    fontSize: 10,
+    fontSize: 10.5,
     fontWeight: '600',
     marginTop: 2,
     letterSpacing: 0.1,

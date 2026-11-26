@@ -157,7 +157,7 @@ export default function ProfileScreen({ navigation }) {
           </View>
 
           <TouchableOpacity
-            style={[styles.proTierCard, { backgroundColor: colors.surface, borderColor: currentTier.color }]}
+            style={[styles.proTierCard, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}
             onPress={() => setProModalVisible(true)}
             activeOpacity={0.8}
           >
@@ -513,14 +513,9 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   proTierCard: {
-    borderRadius: 18,
-    borderWidth: 1.5,
+    borderRadius: 16,
+    borderWidth: 1,
     padding: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 2,
     gap: 12,
   },
   proTierTop: {
