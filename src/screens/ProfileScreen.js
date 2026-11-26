@@ -8,11 +8,13 @@ import {
   Alert,
   Platform,
   Linking,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useGamification } from '../context/GamificationContext';
+import { useUpdate } from '../context/UpdateContext';
 import RiderProModal from '../components/RiderProModal';
 
 export default function ProfileScreen({ navigation }) {
@@ -30,6 +32,43 @@ export default function ProfileScreen({ navigation }) {
     allBadges,
   } = useGamification();
   const [proModalVisible, setProModalVisible] = useState(false);
+  const {
+    currentVersion,
+    checking: checkingUpdate,
+    updateAvailable,
+    updateInfo,
+    lastCheckedAt,
+    checkForUpdates,
+  } = useUpdate();
+
+  async function handleCheckForUpdates() {
+    const result = await checkForUpdates({ manual: true });
+    if (result.status === 'up-to-date') {
+      const msg = `DRV Mobile v${currentVersion} is already up to date.`;
+      if (Platform.OS === 'web') {
+        window.alert(msg);
+      } else {
+        Alert.alert('Up to Date', msg);
+      }
+    } else if (result.status === 'error') {
+      const msg = result.error || 'Could not reach the update server. Please try again later.';
+      if (Platform.OS === 'web') {
+        window.alert(msg);
+      } else {
+        Alert.alert('Update Check Failed', msg);
+      }
+    }
+  }
+
+  function formatLastChecked(isoString) {
+    if (!isoString) return 'Not checked yet';
+    try {
+      const d = new Date(isoString);
+      return `Last checked ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    } catch {
+      return 'Recently checked';
+    }
+  }
 
   function handleLogout() {
     if (Platform.OS === 'web') {
@@ -338,6 +377,50 @@ export default function ProfileScreen({ navigation }) {
           </View>
         </View>
 
+        {/* Section: App Updates */}
+        <View style={styles.section}>
+          <Text style={[styles.sectionHeader, { color: colors.muted }]}>App Updates</Text>
+          <View style={[styles.cardGroup, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
+            <TouchableOpacity
+              style={styles.tableRow}
+              onPress={handleCheckForUpdates}
+              disabled={checkingUpdate}
+              activeOpacity={0.6}
+            >
+              <View style={[styles.iconBox, { backgroundColor: updateAvailable ? colors.tint : colors.chipBackground }]}>
+                <Ionicons
+                  name={updateAvailable ? 'cloud-download-outline' : 'refresh-outline'}
+                  size={16}
+                  color={updateAvailable ? colors.primary : colors.subtext}
+                />
+              </View>
+              <View style={styles.rowInfo}>
+                <Text style={[styles.rowValue, { color: colors.text }]}>
+                  {checkingUpdate
+                    ? 'Checking for updates...'
+                    : updateAvailable && updateInfo
+                      ? `Update Available (v${updateInfo.version})`
+                      : 'Check for Updates'}
+                </Text>
+                <Text style={[styles.rowLabel, { color: colors.subtext, marginTop: 1 }]}>
+                  {updateAvailable
+                    ? `Installed v${currentVersion} · Tap to view & download`
+                    : `Installed v${currentVersion} · ${formatLastChecked(lastCheckedAt)}`}
+                </Text>
+              </View>
+              {checkingUpdate ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : updateAvailable ? (
+                <View style={[styles.updateNewBadge, { backgroundColor: colors.primary }]}>
+                  <Text style={[styles.updateNewBadgeText, { color: colors.textOnPrimary }]}>NEW</Text>
+                </View>
+              ) : (
+                <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+
         {/* Section: Support */}
         <View style={styles.section}>
           <Text style={[styles.sectionHeader, { color: colors.muted }]}>Support & Resources</Text>
@@ -373,7 +456,9 @@ export default function ProfileScreen({ navigation }) {
           </TouchableOpacity>
         </View>
 
-        <Text style={[styles.appVersion, { color: colors.muted }]}>DRV Mobile v1.0.0 · DM3 Delivery Network</Text>
+        <Text style={[styles.appVersion, { color: colors.muted }]}>
+          DRV Mobile v{currentVersion} · DM3 Delivery Network
+        </Text>
       </ScrollView>
 
       {/* Rider Pro Detail Modal */}
@@ -722,6 +807,18 @@ const styles = StyleSheet.create({
   },
   swatchLabel: {
     fontSize: 12,
+  },
+
+  // Update available badge
+  updateNewBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  updateNewBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
   },
 
   // Online connection badge
