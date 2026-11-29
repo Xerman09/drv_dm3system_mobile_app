@@ -40,8 +40,8 @@ export default function RiderProModal({ visible, onClose }) {
           style={[
             styles.container,
             {
-              backgroundColor: isDark ? '#121215' : '#ffffff',
-              borderColor: isDark ? '#27272a' : '#e4e4e7',
+              backgroundColor: colors.surface,
+              borderColor: colors.cardBorder,
             },
           ]}
         >
@@ -76,7 +76,7 @@ export default function RiderProModal({ visible, onClose }) {
               style={[
                 styles.tierCard,
                 {
-                  backgroundColor: isDark ? '#1a1a20' : '#f8fafc',
+                  backgroundColor: colors.inputBackground,
                   borderColor: currentTier.color,
                 },
               ]}
@@ -157,8 +157,8 @@ export default function RiderProModal({ visible, onClose }) {
                     style={[
                       styles.questCard,
                       {
-                        backgroundColor: isDark ? '#1a1a20' : '#f8fafc',
-                        borderColor: quest.completed ? '#10b981' : (isDark ? '#27272a' : '#e4e4e7'),
+                        backgroundColor: colors.inputBackground,
+                        borderColor: quest.completed ? '#10b981' : colors.cardBorder,
                       },
                     ]}
                   >
@@ -233,8 +233,8 @@ export default function RiderProModal({ visible, onClose }) {
                       style={[
                         styles.badgeGridCard,
                         {
-                          backgroundColor: isDark ? '#1a1a20' : '#f8fafc',
-                          borderColor: isUnlocked ? badge.color : (isDark ? '#27272a' : '#e4e4e7'),
+                          backgroundColor: colors.inputBackground,
+                          borderColor: isUnlocked ? badge.color : colors.cardBorder,
                           opacity: isUnlocked ? 1 : 0.45,
                         },
                       ]}

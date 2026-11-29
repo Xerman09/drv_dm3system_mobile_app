@@ -66,8 +66,8 @@ export default function PodViewerModal({ visible, delivery, onClose }) {
           style={[
             styles.container,
             {
-              backgroundColor: isDark ? '#141417' : '#ffffff',
-              borderColor: isDark ? '#27272a' : '#e4e4e7',
+              backgroundColor: colors.surface,
+              borderColor: colors.cardBorder,
             },
           ]}
         >
@@ -113,7 +113,7 @@ export default function PodViewerModal({ visible, delivery, onClose }) {
             showsVerticalScrollIndicator={false}
           >
             {/* Recipient Card */}
-            <View style={[styles.sectionCard, { backgroundColor: isDark ? '#1a1a20' : '#f8fafc', borderColor: colors.cardBorder }]}>
+            <View style={[styles.sectionCard, { backgroundColor: colors.inputBackground, borderColor: colors.cardBorder }]}>
               <Text style={[styles.sectionHeading, { color: colors.muted }]}>RECIPIENT & DESTINATION</Text>
 
               <Text style={[styles.recipientName, { color: colors.text }]}>
@@ -150,7 +150,7 @@ export default function PodViewerModal({ visible, delivery, onClose }) {
             </View>
 
             {/* Timestamps */}
-            <View style={[styles.sectionCard, { backgroundColor: isDark ? '#1a1a20' : '#f8fafc', borderColor: colors.cardBorder }]}>
+            <View style={[styles.sectionCard, { backgroundColor: colors.inputBackground, borderColor: colors.cardBorder }]}>
               <Text style={[styles.sectionHeading, { color: colors.muted }]}>DISPATCH TIMESTAMPS</Text>
               <View style={styles.timeInfoGrid}>
                 <View style={styles.timeCell}>
@@ -169,7 +169,7 @@ export default function PodViewerModal({ visible, delivery, onClose }) {
             </View>
 
             {/* Proof: Customer Signature */}
-            <View style={[styles.sectionCard, { backgroundColor: isDark ? '#1a1a20' : '#f8fafc', borderColor: colors.cardBorder }]}>
+            <View style={[styles.sectionCard, { backgroundColor: colors.inputBackground, borderColor: colors.cardBorder }]}>
               <View style={styles.proofHeaderRow}>
                 <Text style={[styles.sectionHeading, { color: colors.muted, marginBottom: 0 }]}>
                   CUSTOMER SIGNATURE
@@ -202,7 +202,7 @@ export default function PodViewerModal({ visible, delivery, onClose }) {
             </View>
 
             {/* Proof: Drop-off Photo */}
-            <View style={[styles.sectionCard, { backgroundColor: isDark ? '#1a1a20' : '#f8fafc', borderColor: colors.cardBorder }]}>
+            <View style={[styles.sectionCard, { backgroundColor: colors.inputBackground, borderColor: colors.cardBorder }]}>
               <View style={styles.proofHeaderRow}>
                 <Text style={[styles.sectionHeading, { color: colors.muted, marginBottom: 0 }]}>
                   DELIVERY PHOTO PROOF

@@ -114,7 +114,7 @@ export default function UpdateModal() {
             style={[
               styles.notesBox,
               {
-                backgroundColor: isDark ? '#1c1c21' : '#f8fafc',
+                backgroundColor: colors.inputBackground,
                 borderColor: colors.border,
               },
             ]}
