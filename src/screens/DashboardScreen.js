@@ -9,7 +9,6 @@ import {
   RefreshControl,
   ActivityIndicator,
   Alert,
-  Platform,
   Linking,
   Animated,
 } from 'react-native';
@@ -17,14 +16,37 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useGamification } from '../context/GamificationContext';
+import { useGroupRoute } from '../context/GroupRouteContext';
 import { apiRequest } from '../config/api';
 import RiderProModal from '../components/RiderProModal';
+import GroupArrangementModal from '../components/GroupArrangementModal';
 
+/**
+ * DashboardScreen designed after top Philippine Delivery Rider Super-Apps
+ * (GrabExpress / Lalamove / J&T Express / Move It) with a Dark Blue theme:
+ * - Deep Navy Rider Shift Header with interactive On-Duty toggle & Pro Level pill
+ * - Group Delivery & Stop Arrangement Planner ("Group & Arrange" quick action + Active Batch Banner)
+ * - Floating Shift Summary & Waybill Filter Card with live progress bar
+ * - Waybill Cards sorted by the rider's arranged sequence (#01, #02, #03...) with inline ↑ ↓ reorder controls
+ */
 export default function DashboardScreen({ navigation }) {
   const { user } = useAuth();
   const { colors, isDark } = useTheme();
   const { currentTier, streak } = useGamification();
+  const {
+    groupName,
+    groupBarcodes,
+    hasActiveGroup,
+    routeMode,
+    getArrangedDeliveries,
+    moveStopInArrangement,
+    clearGroupBatch,
+  } = useGroupRoute();
+
   const [proModalVisible, setProModalVisible] = useState(false);
+  const [groupModalVisible, setGroupModalVisible] = useState(false);
+  const [onlyShowGroup, setOnlyShowGroup] = useState(false);
+  const [isOnDuty, setIsOnDuty] = useState(true);
   const [deliveries, setDeliveries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -37,7 +59,7 @@ export default function DashboardScreen({ navigation }) {
   useEffect(() => {
     Animated.timing(summaryAnim, {
       toValue: showSummary ? 1 : 0,
-      duration: 200,
+      duration: 220,
       useNativeDriver: false,
     }).start();
   }, [showSummary]);
@@ -48,9 +70,9 @@ export default function DashboardScreen({ navigation }) {
 
     if (currentY <= 12) {
       setShowSummary(true);
-    } else if (diff > 10 && currentY > 36) {
+    } else if (diff > 12 && currentY > 40) {
       setShowSummary(false);
-    } else if (diff < -10) {
+    } else if (diff < -12) {
       setShowSummary(true);
     }
     lastScrollY.current = currentY;
@@ -87,7 +109,17 @@ export default function DashboardScreen({ navigation }) {
   const done = deliveries.filter(d => (d.status || '').toUpperCase() === 'DELIVERED').length;
   const completionPct = total > 0 ? Math.round((done / total) * 100) : 0;
 
-  const filtered = deliveries.filter(item => {
+  // Apply rider's Group Delivery & Stop Arrangement sequence before filtering
+  const arrangedAll = getArrangedDeliveries(deliveries, {
+    onlyGroupIfActive: onlyShowGroup && hasActiveGroup,
+  });
+
+  const groupSet = new Set(groupBarcodes.map(String));
+  const activeGroupCount = deliveries.filter(
+    d => groupSet.has(String(d.barcode)) && (d.status || '').toUpperCase() !== 'DELIVERED'
+  ).length;
+
+  const filtered = arrangedAll.filter(item => {
     const st = (item.status || '').toUpperCase();
     if (activeFilter === 'FOR DELIVERY' && !['FOR DELIVERY', 'ON ROUTE'].includes(st)) return false;
     if (activeFilter === 'DELIVERED' && st !== 'DELIVERED') return false;
@@ -99,6 +131,8 @@ export default function DashboardScreen({ navigation }) {
       String(item.full_address || item.address || '').toUpperCase().includes(q)
     );
   });
+
+  const filteredBarcodes = filtered.map(d => String(d.barcode));
 
   function splitAddress(full) {
     if (!full) return { street: 'Address not specified', locality: '' };
@@ -125,98 +159,216 @@ export default function DashboardScreen({ navigation }) {
     return t;
   }
 
+  /**
+   * Renders a Philippine Logistics Waybill Card with A -> B Timeline, Group Badge, and Stop Reordering
+   */
   function renderItem({ item, index }) {
     const isDone = (item.status || '').toUpperCase() === 'DELIVERED';
+    const bcStr = String(item.barcode || '');
+    const isInGroup = hasActiveGroup && groupSet.has(bcStr);
     const phone = item.phone || item.contact_number;
     const { street, locality } = splitAddress(item.full_address || item.address);
     const recipientTitle = formatRecipient(item.patient_name, item.barcode);
-    const cleanRoute = (!item.route || /^[*\s_.-]+$/.test(item.route)) ? null : item.route;
+    const cleanRoute = (!item.route || /^[*\s_.-]+$/.test(item.route)) ? 'EXPRESS DISPATCH' : item.route;
+    const isPriority = cleanRoute.toLowerCase().includes('priority');
     const stopIndex = String(index + 1).padStart(2, '0');
+    const hubName = user?.business_name || 'DM3 Logistics Hub';
 
     return (
       <View
         style={[
-          styles.card,
+          styles.waybillCard,
           {
             backgroundColor: colors.surface,
-            borderColor: colors.cardBorder,
+            borderColor: isInGroup && !isDone ? colors.primary : colors.cardBorder,
           },
-          isDone && { opacity: isDark ? 0.78 : 0.88 },
+          isDone && { opacity: isDark ? 0.8 : 0.9 },
         ]}
       >
-        {/* Meta Row: Stop # · Barcode · Route | Minimal Status */}
-        <View style={styles.cardMetaRow}>
-          <View style={styles.cardMetaLeft}>
-            <Text style={[styles.stopIndexText, { color: isDone ? colors.muted : colors.primary }]}>
-              {stopIndex}
-            </Text>
-            <Text style={[styles.metaDot, { color: colors.muted }]}>·</Text>
-            <Text style={[styles.barcodeText, { color: colors.subtext }]} numberOfLines={1}>
-              #{item.barcode || '—'}
-            </Text>
-            {cleanRoute ? (
-              <>
-                <Text style={[styles.metaDot, { color: colors.muted }]}>·</Text>
-                <Text style={[styles.routeText, { color: colors.subtext }]} numberOfLines={1}>
-                  {cleanRoute}
-                </Text>
-              </>
-            ) : null}
-          </View>
-
-          <View style={styles.statusInline}>
+        {/* Top Waybill Header Strip */}
+        <View style={[styles.waybillTopBar, { borderBottomColor: colors.border }]}>
+          <View style={styles.waybillTopLeft}>
             <View
               style={[
-                styles.statusDot,
-                { backgroundColor: isDone ? '#10b981' : colors.primary },
-              ]}
-            />
-            <Text
-              style={[
-                styles.statusText,
-                { color: isDone ? (isDark ? '#6ee7b7' : '#059669') : colors.primary },
+                styles.stopSeqBadge,
+                { backgroundColor: isDone ? colors.chipBackground : colors.primary },
               ]}
             >
-              {isDone ? 'Delivered' : 'On route'}
-            </Text>
-          </View>
-        </View>
-
-        {/* Primary Focal Point: Recipient & Address */}
-        <Text style={[styles.recipientTitle, { color: colors.text }]} numberOfLines={1}>
-          {recipientTitle}
-        </Text>
-
-        <View style={styles.addressRow}>
-          <Ionicons
-            name="location-outline"
-            size={14}
-            color={colors.subtext}
-            style={styles.addressIcon}
-          />
-          <View style={styles.addressTextWrap}>
-            <Text style={[styles.addressStreet, { color: colors.text }]} numberOfLines={1}>
-              {street}
-            </Text>
-            {locality ? (
-              <Text style={[styles.addressLocality, { color: colors.subtext }]} numberOfLines={1}>
-                {locality}
+              <Text
+                style={[
+                  styles.stopSeqText,
+                  { color: isDone ? colors.subtext : colors.textOnPrimary },
+                ]}
+              >
+                #{stopIndex}
               </Text>
-            ) : null}
+            </View>
+
+            <View style={[styles.barcodeChip, { backgroundColor: colors.chipBackground }]}>
+              <Ionicons name="barcode-outline" size={13} color={colors.subtext} />
+              <Text style={[styles.barcodeChipText, { color: colors.text }]} numberOfLines={1}>
+                WB-{item.barcode || '—'}
+              </Text>
+            </View>
+
+            {isInGroup ? (
+              <View style={[styles.groupMemberBadge, { backgroundColor: colors.tint }]}>
+                <Ionicons name="git-branch" size={10} color={colors.primary} />
+                <Text style={[styles.groupMemberText, { color: colors.primary }]} numberOfLines={1}>
+                  GROUP
+                </Text>
+              </View>
+            ) : (
+              <View
+                style={[
+                  styles.serviceTag,
+                  {
+                    backgroundColor: isPriority
+                      ? isDark ? 'rgba(245, 158, 11, 0.16)' : '#fef3c7'
+                      : colors.tint,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name={isPriority ? 'flash' : 'cube-outline'}
+                  size={11}
+                  color={isPriority ? '#d97706' : colors.primary}
+                />
+                <Text
+                  style={[
+                    styles.serviceTagText,
+                    { color: isPriority ? '#d97706' : colors.primary },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {cleanRoute}
+                </Text>
+              </View>
+            )}
+          </View>
+
+          <View style={styles.topRightActions}>
+            {/* Inline Quick Sequence Reorder Arrows (for active stops) */}
+            {!isDone && filtered.length > 1 && (
+              <View style={styles.inlineReorderPair}>
+                <TouchableOpacity
+                  style={[
+                    styles.miniArrowBtn,
+                    { backgroundColor: colors.chipBackground },
+                    index === 0 && { opacity: 0.35 },
+                  ]}
+                  disabled={index === 0}
+                  onPress={() => moveStopInArrangement(bcStr, 'up', filteredBarcodes)}
+                  activeOpacity={0.7}
+                  accessibilityLabel="Move stop earlier in sequence"
+                >
+                  <Ionicons name="chevron-up" size={13} color={colors.text} />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.miniArrowBtn,
+                    { backgroundColor: colors.chipBackground },
+                    index === filtered.length - 1 && { opacity: 0.35 },
+                  ]}
+                  disabled={index === filtered.length - 1}
+                  onPress={() => moveStopInArrangement(bcStr, 'down', filteredBarcodes)}
+                  activeOpacity={0.7}
+                  accessibilityLabel="Move stop later in sequence"
+                >
+                  <Ionicons name="chevron-down" size={13} color={colors.text} />
+                </TouchableOpacity>
+              </View>
+            )}
+
+            <View
+              style={[
+                styles.statusPill,
+                {
+                  backgroundColor: isDone
+                    ? isDark ? 'rgba(16, 185, 129, 0.16)' : '#dcfce7'
+                    : isDark ? 'rgba(59, 130, 246, 0.16)' : '#dbeafe',
+                },
+              ]}
+            >
+              <View
+                style={[
+                  styles.statusDot,
+                  { backgroundColor: isDone ? '#10b981' : colors.primary },
+                ]}
+              />
+              <Text
+                style={[
+                  styles.statusPillText,
+                  { color: isDone ? (isDark ? '#6ee7b7' : '#15803d') : colors.primary },
+                ]}
+              >
+                {isDone ? 'DELIVERED' : 'IN TRANSIT'}
+              </Text>
+            </View>
           </View>
         </View>
 
-        {/* Optional Delivery Note: Clean Left-Accented Callout */}
+        {/* Lalamove / GrabExpress Style A -> B Route Timeline */}
+        <View style={styles.timelineSection}>
+          {/* Stop A: Dispatch Hub */}
+          <View style={styles.timelineStopRow}>
+            <View style={styles.timelineGraphicCol}>
+              <View style={[styles.pinCircleA, { borderColor: colors.primary }]} />
+              <View style={[styles.timelineConnector, { backgroundColor: colors.border }]} />
+            </View>
+            <View style={styles.timelineStopContent}>
+              <Text style={[styles.timelineMicroLabel, { color: colors.muted }]}>
+                PICKUP · DISPATCH HUB
+              </Text>
+              <Text style={[styles.hubTitleText, { color: colors.subtext }]} numberOfLines={1}>
+                {hubName}
+              </Text>
+            </View>
+          </View>
+
+          {/* Stop B: Consignee / Recipient Drop-off */}
+          <View style={styles.timelineStopRow}>
+            <View style={styles.timelineGraphicCol}>
+              <View
+                style={[
+                  styles.pinCircleB,
+                  { backgroundColor: isDone ? '#10b981' : colors.primary },
+                ]}
+              >
+                <Ionicons name="location" size={10} color="#ffffff" />
+              </View>
+            </View>
+            <View style={[styles.timelineStopContent, { paddingBottom: 2 }]}>
+              <Text style={[styles.timelineMicroLabel, { color: isDone ? '#10b981' : colors.primary }]}>
+                DROP-OFF · STOP #{stopIndex}
+              </Text>
+              <Text style={[styles.recipientTitle, { color: colors.text }]} numberOfLines={1}>
+                {recipientTitle}
+              </Text>
+              <Text style={[styles.addressStreet, { color: colors.text }]} numberOfLines={1}>
+                {street}
+              </Text>
+              {locality ? (
+                <Text style={[styles.addressLocality, { color: colors.subtext }]} numberOfLines={1}>
+                  {locality}
+                </Text>
+              ) : null}
+            </View>
+          </View>
+        </View>
+
+        {/* Optional Rider Note Callout */}
         {item.note ? (
           <View
             style={[
               styles.noteBlock,
               {
-                borderLeftColor: isDark ? '#f59e0b' : '#d97706',
-                backgroundColor: isDark ? 'rgba(245, 158, 11, 0.06)' : '#fffbeb',
+                borderLeftColor: '#f59e0b',
+                backgroundColor: isDark ? 'rgba(245, 158, 11, 0.08)' : '#fffbeb',
               },
             ]}
           >
+            <Ionicons name="information-circle" size={14} color="#d97706" style={{ marginTop: 1 }} />
             <Text
               style={[styles.noteText, { color: isDark ? '#fcd34d' : '#92400e' }]}
               numberOfLines={2}
@@ -226,12 +378,15 @@ export default function DashboardScreen({ navigation }) {
           </View>
         ) : null}
 
-        {/* Hairline Footer Actions */}
+        {/* Action Footer */}
         <View style={[styles.cardFooter, { borderTopColor: colors.border }]}>
           <View style={styles.secondaryActions}>
             {phone ? (
               <TouchableOpacity
-                style={[styles.iconActionBtn, { backgroundColor: colors.chipBackground }]}
+                style={[
+                  styles.actionPillBtn,
+                  { backgroundColor: colors.chipBackground, borderColor: colors.cardBorder },
+                ]}
                 onPress={() => {
                   Linking.openURL(`tel:${phone}`).catch(err => {
                     console.warn('Could not launch phone dialer:', err);
@@ -240,17 +395,22 @@ export default function DashboardScreen({ navigation }) {
                 activeOpacity={0.7}
                 accessibilityLabel="Call recipient"
               >
-                <Ionicons name="call-outline" size={16} color={colors.text} />
+                <Ionicons name="call" size={14} color={colors.primary} />
+                <Text style={[styles.actionPillText, { color: colors.text }]}>Call</Text>
               </TouchableOpacity>
             ) : null}
 
             <TouchableOpacity
-              style={[styles.iconActionBtn, { backgroundColor: colors.chipBackground }]}
+              style={[
+                styles.actionPillBtn,
+                { backgroundColor: colors.chipBackground, borderColor: colors.cardBorder },
+              ]}
               onPress={() => navigation.navigate('RouteMap', { highlightBarcode: item.barcode })}
               activeOpacity={0.7}
               accessibilityLabel="View stop on map"
             >
-              <Ionicons name="map-outline" size={16} color={colors.text} />
+              <Ionicons name="navigate" size={14} color={colors.primary} />
+              <Text style={[styles.actionPillText, { color: colors.text }]}>Navigate</Text>
             </TouchableOpacity>
           </View>
 
@@ -260,6 +420,8 @@ export default function DashboardScreen({ navigation }) {
               isDone
                 ? {
                     backgroundColor: colors.chipBackground,
+                    borderWidth: 1,
+                    borderColor: colors.cardBorder,
                   }
                 : { backgroundColor: colors.primary },
             ]}
@@ -272,12 +434,12 @@ export default function DashboardScreen({ navigation }) {
                 { color: isDone ? colors.text : colors.textOnPrimary },
               ]}
             >
-              {isDone ? 'View proof' : 'Deliver stop'}
+              {isDone ? 'View e-POD' : 'Arrived / POD'}
             </Text>
             <Ionicons
-              name={isDone ? 'checkmark-circle-outline' : 'arrow-forward'}
-              size={14}
-              color={isDone ? colors.subtext : colors.textOnPrimary}
+              name={isDone ? 'checkmark-done-circle' : 'arrow-forward-circle'}
+              size={16}
+              color={isDone ? '#10b981' : colors.textOnPrimary}
             />
           </TouchableOpacity>
         </View>
@@ -286,137 +448,338 @@ export default function DashboardScreen({ navigation }) {
   }
 
   const SUMMARY_TABS = [
-    { key: 'ALL', label: 'Assigned', value: total },
-    { key: 'FOR DELIVERY', label: 'Active', value: onRoute },
-    { key: 'DELIVERED', label: 'Delivered', value: done },
+    { key: 'ALL', label: 'All Waybills', value: total, icon: 'layers-outline' },
+    { key: 'FOR DELIVERY', label: 'In Transit', value: onRoute, icon: 'bicycle-outline' },
+    { key: 'DELIVERED', label: 'Completed', value: done, icon: 'checkmark-circle-outline' },
   ];
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
-      {/* Header */}
-      <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.headerTitle, { color: colors.text }]}>Deliveries</Text>
-          <Text style={[styles.headerSub, { color: colors.subtext }]} numberOfLines={1}>
-            {user?.username || 'Rider'} · {user?.business_name || 'DM3 System'}
-          </Text>
+      {/* Deep Dark Blue Philippine Super-App Header Banner */}
+      <View style={[styles.topBanner, { backgroundColor: colors.primaryBanner }]}>
+        <View style={styles.topBannerRow}>
+          {/* Rider Avatar & Greeting */}
+          <TouchableOpacity
+            style={styles.riderProfileGroup}
+            activeOpacity={0.8}
+            onPress={() => navigation.navigate('Profile')}
+          >
+            <View style={[styles.avatarCircle, { backgroundColor: '#2563eb' }]}>
+              <Text style={styles.avatarInitial}>
+                {(user?.username || 'R').charAt(0).toUpperCase()}
+              </Text>
+              <View
+                style={[
+                  styles.onlineDot,
+                  { backgroundColor: isOnDuty ? '#10b981' : '#f59e0b' },
+                ]}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <View style={styles.riderBadgeRow}>
+                <Text style={styles.riderGreeting}>ACTIVE DISPATCH</Text>
+              </View>
+              <Text style={styles.riderName} numberOfLines={1}>
+                {user?.username || 'Rider'} · {user?.business_name || 'DM3 Hub'}
+              </Text>
+            </View>
+          </TouchableOpacity>
+
+          {/* Right Controls: Duty Status Switch & Rider Pro Level Pill */}
+          <View style={styles.headerControlsRight}>
+            <TouchableOpacity
+              style={[
+                styles.dutySwitchPill,
+                {
+                  backgroundColor: isOnDuty
+                    ? 'rgba(16, 185, 129, 0.2)'
+                    : 'rgba(245, 158, 11, 0.2)',
+                  borderColor: isOnDuty
+                    ? 'rgba(16, 185, 129, 0.45)'
+                    : 'rgba(245, 158, 11, 0.45)',
+                },
+              ]}
+              activeOpacity={0.75}
+              onPress={() => setIsOnDuty(!isOnDuty)}
+            >
+              <View
+                style={[
+                  styles.dutyIndicatorDot,
+                  { backgroundColor: isOnDuty ? '#10b981' : '#f59e0b' },
+                ]}
+              />
+              <Text
+                style={[
+                  styles.dutySwitchText,
+                  { color: isOnDuty ? '#6ee7b7' : '#fcd34d' },
+                ]}
+              >
+                {isOnDuty ? 'ON DUTY' : 'BREAK'}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.proPill}
+              activeOpacity={0.75}
+              onPress={() => setProModalVisible(true)}
+            >
+              <Ionicons name={currentTier.badgeIcon} size={12} color={currentTier.color} />
+              <Text style={styles.proPillText}>Lv.{currentTier.level}</Text>
+              {streak > 0 && (
+                <>
+                  <View style={styles.proPillDivider} />
+                  <Ionicons name="flame" size={11} color="#f97316" />
+                  <Text style={styles.proPillText}>{streak}d</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
         </View>
 
-        <View style={styles.headerRightGroup}>
+        {/* Quick Super-App Action Strip inside Header (with Group & Arrange!) */}
+        <View style={styles.quickActionRow}>
           <TouchableOpacity
             style={[
-              styles.levelChip,
-              {
-                backgroundColor: colors.chipBackground,
-                borderColor: colors.cardBorder,
+              styles.quickActionBtn,
+              hasActiveGroup && {
+                backgroundColor: 'rgba(59, 130, 246, 0.25)',
+                borderColor: 'rgba(147, 197, 253, 0.45)',
               },
             ]}
             activeOpacity={0.75}
-            onPress={() => setProModalVisible(true)}
+            onPress={() => setGroupModalVisible(true)}
           >
-            <Ionicons name={currentTier.badgeIcon} size={12} color={currentTier.color} />
-            <Text style={[styles.levelChipText, { color: colors.text }]}>
-              Lv.{currentTier.level}
+            <View style={[styles.quickActionIcon, { backgroundColor: 'rgba(59, 130, 246, 0.3)' }]}>
+              <Ionicons name="git-branch-outline" size={14} color="#93c5fd" />
+            </View>
+            <Text style={styles.quickActionLabel} numberOfLines={1}>
+              Group Route
             </Text>
-            {streak > 0 && (
-              <>
-                <View style={[styles.levelChipDivider, { backgroundColor: colors.cardBorder }]} />
-                <Ionicons name="flame" size={11} color="#ef4444" />
-                <Text style={[styles.levelChipText, { color: colors.subtext }]}>{streak}d</Text>
-              </>
-            )}
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.avatarWrap, { backgroundColor: colors.primary }]}
+            style={styles.quickActionBtn}
             activeOpacity={0.75}
-            onPress={() => navigation.navigate('Profile')}
+            onPress={() => navigation.navigate('RouteMap')}
           >
-            <Text style={[styles.avatarLetter, { color: colors.textOnPrimary }]}>
-              {(user?.username || 'R').charAt(0).toUpperCase()}
+            <View style={[styles.quickActionIcon, { backgroundColor: 'rgba(16, 185, 129, 0.22)' }]}>
+              <Ionicons name="navigate-outline" size={14} color="#6ee7b7" />
+            </View>
+            <Text style={styles.quickActionLabel} numberOfLines={1}>
+              Start Routing
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.quickActionBtn}
+            activeOpacity={0.75}
+            onPress={() => navigation.navigate('Scan')}
+          >
+            <View style={[styles.quickActionIcon, { backgroundColor: 'rgba(245, 158, 11, 0.22)' }]}>
+              <Ionicons name="qr-code-outline" size={14} color="#fcd34d" />
+            </View>
+            <Text style={styles.quickActionLabel} numberOfLines={1}>
+              Scan WB
             </Text>
           </TouchableOpacity>
         </View>
       </View>
 
-      {/* Unified Collapsible Shift Summary & Filter Bar */}
+      {/* Floating Shift Summary & Interactive Filter Card */}
       <Animated.View
         style={[
-          styles.summaryWrap,
+          styles.floatingSummaryOuter,
           {
-            backgroundColor: colors.surface,
-            borderBottomColor: colors.border,
             maxHeight: summaryAnim.interpolate({
               inputRange: [0, 1],
-              outputRange: [0, 88],
+              outputRange: [0, 120],
             }),
             opacity: summaryAnim,
-            borderBottomWidth: summaryAnim.interpolate({
+            marginTop: summaryAnim.interpolate({
               inputRange: [0, 1],
-              outputRange: [0, 1],
+              outputRange: [0, -18],
             }),
-            overflow: 'hidden',
           },
         ]}
       >
-        <View style={styles.summaryRow}>
-          {SUMMARY_TABS.map((tab, idx) => {
-            const isSelected = activeFilter === tab.key;
-            return (
-              <TouchableOpacity
-                key={tab.key}
-                style={[
-                  styles.summaryCell,
-                  idx > 0 && { borderLeftWidth: 1, borderLeftColor: colors.border },
-                ]}
-                activeOpacity={0.7}
-                onPress={() => setActiveFilter(tab.key)}
-              >
-                <Text
+        <View
+          style={[
+            styles.floatingSummaryCard,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.cardBorder,
+            },
+          ]}
+        >
+          <View style={styles.summaryRow}>
+            {SUMMARY_TABS.map((tab, idx) => {
+              const isSelected = activeFilter === tab.key;
+              return (
+                <TouchableOpacity
+                  key={tab.key}
                   style={[
-                    styles.summaryValue,
-                    { color: isSelected ? colors.text : colors.subtext },
+                    styles.summaryCell,
+                    idx > 0 && { borderLeftWidth: 1, borderLeftColor: colors.border },
+                    isSelected && { backgroundColor: colors.tint },
                   ]}
+                  activeOpacity={0.75}
+                  onPress={() => setActiveFilter(tab.key)}
                 >
-                  {tab.value}
-                </Text>
-                <Text
-                  style={[
-                    styles.summaryLabel,
-                    {
-                      color: isSelected ? colors.primary : colors.muted,
-                      fontWeight: isSelected ? '700' : '500',
-                    },
-                  ]}
-                >
-                  {tab.label}
-                </Text>
-                <View
-                  style={[
-                    styles.summaryIndicator,
-                    { backgroundColor: isSelected ? colors.primary : 'transparent' },
-                  ]}
-                />
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+                  <View style={styles.summaryTopValueRow}>
+                    <Ionicons
+                      name={tab.icon}
+                      size={14}
+                      color={isSelected ? colors.primary : colors.muted}
+                    />
+                    <Text
+                      style={[
+                        styles.summaryValue,
+                        { color: isSelected ? colors.primary : colors.text },
+                      ]}
+                    >
+                      {tab.value}
+                    </Text>
+                  </View>
+                  <Text
+                    style={[
+                      styles.summaryLabel,
+                      {
+                        color: isSelected ? colors.primary : colors.subtext,
+                        fontWeight: isSelected ? '800' : '600',
+                      },
+                    ]}
+                  >
+                    {tab.label}
+                  </Text>
+                  <View
+                    style={[
+                      styles.summaryIndicator,
+                      { backgroundColor: isSelected ? colors.primary : 'transparent' },
+                    ]}
+                  />
+                </TouchableOpacity>
+              );
+            })}
+          </View>
 
-        {/* Subtle Shift Progress Bar */}
-        <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
-          <View
-            style={[
-              styles.progressFill,
-              {
-                width: `${completionPct}%`,
-                backgroundColor: completionPct === 100 ? '#10b981' : colors.primary,
-              },
-            ]}
-          />
+          {/* Shift Progress Footer */}
+          <View style={[styles.shiftProgressFooter, { borderTopColor: colors.border }]}>
+            <View style={styles.shiftProgressLabelRow}>
+              <Text style={[styles.shiftProgressTitle, { color: colors.subtext }]}>
+                Today&apos;s Shift Completion
+              </Text>
+              <Text style={[styles.shiftProgressPct, { color: colors.primary }]}>
+                {done}/{total} Stops ({completionPct}%)
+              </Text>
+            </View>
+            <View style={[styles.progressTrack, { backgroundColor: colors.chipBackground }]}>
+              <View
+                style={[
+                  styles.progressFill,
+                  {
+                    width: `${completionPct}%`,
+                    backgroundColor: completionPct === 100 ? '#10b981' : colors.primary,
+                  },
+                ]}
+              />
+            </View>
+          </View>
         </View>
       </Animated.View>
 
-      {/* Search Bar */}
+      {/* Active Group Delivery & Arrangement Banner */}
+      <View style={styles.groupBannerOuter}>
+        {hasActiveGroup ? (
+          <View
+            style={[
+              styles.activeGroupBar,
+              {
+                backgroundColor: colors.tint,
+                borderColor: colors.tintBorder,
+              },
+            ]}
+          >
+            <TouchableOpacity
+              style={styles.activeGroupLeft}
+              onPress={() => setGroupModalVisible(true)}
+              activeOpacity={0.8}
+            >
+              <View style={[styles.activeGroupIconWrap, { backgroundColor: colors.primary }]}>
+                <Ionicons name="git-branch" size={13} color={colors.textOnPrimary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.activeGroupTitle, { color: colors.text }]} numberOfLines={1}>
+                  {groupName} · {activeGroupCount || groupBarcodes.length} Stops
+                </Text>
+                <Text style={[styles.activeGroupSub, { color: colors.primary }]}>
+                  {routeMode === 'auto' ? 'Auto-Nearest Arranged' : 'Custom Stop Sequence'} · Tap to rearrange
+                </Text>
+              </View>
+            </TouchableOpacity>
+
+            <View style={styles.activeGroupActions}>
+              <TouchableOpacity
+                style={[
+                  styles.groupFilterToggle,
+                  {
+                    backgroundColor: onlyShowGroup ? colors.primary : colors.surface,
+                    borderColor: colors.primary,
+                  },
+                ]}
+                onPress={() => setOnlyShowGroup(!onlyShowGroup)}
+                activeOpacity={0.75}
+              >
+                <Text
+                  style={[
+                    styles.groupFilterToggleText,
+                    { color: onlyShowGroup ? colors.textOnPrimary : colors.primary },
+                  ]}
+                >
+                  {onlyShowGroup ? 'Group Only' : 'All'}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.startBatchMapBtn, { backgroundColor: colors.primary }]}
+                onPress={() => navigation.navigate('RouteMap')}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="navigate" size={13} color={colors.textOnPrimary} />
+                <Text style={[styles.startBatchMapBtnText, { color: colors.textOnPrimary }]}>
+                  Route
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : (
+          <TouchableOpacity
+            style={[
+              styles.createGroupPromptBar,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.cardBorder,
+              },
+            ]}
+            onPress={() => setGroupModalVisible(true)}
+            activeOpacity={0.8}
+          >
+            <View style={[styles.promptIconCircle, { backgroundColor: colors.tint }]}>
+              <Ionicons name="swap-vertical" size={15} color={colors.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.promptTitle, { color: colors.text }]}>
+                Create Group Delivery & Arrange Stops
+              </Text>
+              <Text style={[styles.promptSub, { color: colors.subtext }]}>
+                Batch multiple waybills and order stops (#01, #02…) or Auto-Nearest
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={colors.primary} />
+          </TouchableOpacity>
+        )}
+      </View>
+
+      {/* Search Bar with Arrange & Barcode Buttons */}
       <View style={styles.searchOuter}>
         <View
           style={[
@@ -427,19 +790,38 @@ export default function DashboardScreen({ navigation }) {
             },
           ]}
         >
-          <Ionicons name="search" size={16} color={colors.muted} />
+          <Ionicons name="search" size={17} color={colors.subtext} />
           <TextInput
             style={[styles.searchInput, { color: colors.text }]}
-            placeholder="Search barcode, recipient, or address"
+            placeholder="Search waybill #, recipient, street, or ZIP..."
             placeholderTextColor={colors.muted}
             value={searchQuery}
             onChangeText={setSearchQuery}
           />
           {searchQuery ? (
             <TouchableOpacity onPress={() => setSearchQuery('')} hitSlop={8}>
-              <Ionicons name="close-circle" size={16} color={colors.muted} />
+              <Ionicons name="close-circle" size={17} color={colors.muted} />
             </TouchableOpacity>
-          ) : null}
+          ) : (
+            <View style={styles.searchRightBtns}>
+              <TouchableOpacity
+                style={[styles.inlineScanBtn, { backgroundColor: colors.chipBackground }]}
+                onPress={() => setGroupModalVisible(true)}
+                activeOpacity={0.75}
+                accessibilityLabel="Arrange delivery stops"
+              >
+                <Ionicons name="reorder-three-outline" size={18} color={colors.text} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.inlineScanBtn, { backgroundColor: colors.tint }]}
+                onPress={() => navigation.navigate('Scan')}
+                activeOpacity={0.75}
+                accessibilityLabel="Scan barcode"
+              >
+                <Ionicons name="barcode-outline" size={16} color={colors.primary} />
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
       </View>
 
@@ -447,7 +829,7 @@ export default function DashboardScreen({ navigation }) {
       {loading ? (
         <View style={styles.center}>
           <ActivityIndicator size="small" color={colors.primary} />
-          <Text style={[styles.loadingText, { color: colors.subtext }]}>Loading stops...</Text>
+          <Text style={[styles.loadingText, { color: colors.subtext }]}>Syncing assigned waybills...</Text>
         </View>
       ) : (
         <FlatList
@@ -468,17 +850,32 @@ export default function DashboardScreen({ navigation }) {
           }
           ListEmptyComponent={
             <View style={styles.empty}>
-              <View style={[styles.emptyIcon, { backgroundColor: colors.chipBackground }]}>
-                <Ionicons name="cube-outline" size={24} color={colors.subtext} />
+              <View style={[styles.emptyIcon, { backgroundColor: colors.tint }]}>
+                <Ionicons name="bicycle-outline" size={28} color={colors.primary} />
               </View>
-              <Text style={[styles.emptyTitle, { color: colors.text }]}>No stops found</Text>
+              <Text style={[styles.emptyTitle, { color: colors.text }]}>No waybills found</Text>
               <Text style={[styles.emptySub, { color: colors.subtext }]}>
                 {searchQuery
-                  ? 'Try a different barcode, name, or address.'
-                  : activeFilter !== 'ALL'
-                    ? 'No stops match this filter.'
-                    : 'Pull down to refresh your assigned route.'}
+                  ? 'Try searching a different waybill number, recipient, or street.'
+                  : onlyShowGroup
+                    ? 'No stops in your group match this filter.'
+                    : activeFilter !== 'ALL'
+                      ? 'No stops match this dispatch status filter.'
+                      : 'Pull down to refresh your assigned dispatch route.'}
               </Text>
+              {onlyShowGroup && (
+                <TouchableOpacity
+                  style={[styles.showAllFallbackBtn, { backgroundColor: colors.primary }]}
+                  onPress={() => {
+                    setOnlyShowGroup(false);
+                    clearGroupBatch();
+                  }}
+                >
+                  <Text style={{ color: colors.textOnPrimary, fontWeight: '800', fontSize: 12.5 }}>
+                    Show All Waybills
+                  </Text>
+                </TouchableOpacity>
+              )}
             </View>
           }
         />
@@ -489,6 +886,14 @@ export default function DashboardScreen({ navigation }) {
         visible={proModalVisible}
         onClose={() => setProModalVisible(false)}
       />
+
+      {/* Group Delivery & Stop Arrangement Modal */}
+      <GroupArrangementModal
+        visible={groupModalVisible}
+        onClose={() => setGroupModalVisible(false)}
+        deliveries={deliveries}
+        onStartRouting={() => navigation.navigate('RouteMap')}
+      />
     </View>
   );
 }
@@ -497,63 +902,161 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
   },
-  header: {
+  // Super-App Dark Blue Top Banner
+  topBanner: {
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 28,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+  },
+  topBannerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 12,
-    borderBottomWidth: 1,
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    letterSpacing: -0.4,
-  },
-  headerSub: {
-    fontSize: 12,
-    fontWeight: '500',
-    marginTop: 1,
-  },
-  headerRightGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
     gap: 10,
   },
-  levelChip: {
+  riderProfileGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    flex: 1,
+  },
+  avatarCircle: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.25)',
+    position: 'relative',
+  },
+  avatarInitial: {
+    color: '#ffffff',
+    fontSize: 17,
+    fontWeight: '800',
+  },
+  onlineDot: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    width: 11,
+    height: 11,
+    borderRadius: 5.5,
+    borderWidth: 2,
+    borderColor: '#0f2350',
+  },
+  riderBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  riderGreeting: {
+    color: '#93c5fd',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.7,
+  },
+  riderName: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+    marginTop: 1,
+  },
+  headerControlsRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  dutySwitchPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
     borderRadius: 999,
     borderWidth: 1,
   },
-  levelChipText: {
-    fontSize: 11.5,
+  dutyIndicatorDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  dutySwitchText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    letterSpacing: 0.3,
+  },
+  proPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
+  },
+  proPillText: {
+    color: '#ffffff',
+    fontSize: 11,
     fontWeight: '700',
   },
-  levelChipDivider: {
+  proPillDivider: {
     width: 1,
-    height: 11,
+    height: 10,
+    backgroundColor: 'rgba(255,255,255,0.25)',
     marginHorizontal: 1,
   },
-  avatarWrap: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+  quickActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 14,
+  },
+  quickActionBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    paddingVertical: 7,
+    paddingHorizontal: 7,
+    borderRadius: 12,
+  },
+  quickActionIcon: {
+    width: 22,
+    height: 22,
+    borderRadius: 7,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarLetter: {
-    fontSize: 14,
+  quickActionLabel: {
+    color: '#e2e8f0',
+    fontSize: 11,
     fontWeight: '700',
   },
 
-  // Unified Summary & Filter Strip
-  summaryWrap: {
-    width: '100%',
+  // Floating Summary Card
+  floatingSummaryOuter: {
+    paddingHorizontal: 16,
+    overflow: 'hidden',
+  },
+  floatingSummaryCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    overflow: 'hidden',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 4,
   },
   summaryRow: {
     flexDirection: 'row',
@@ -563,50 +1066,168 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingTop: 11,
-    paddingBottom: 8,
+    paddingTop: 10,
+    paddingBottom: 9,
     position: 'relative',
   },
+  summaryTopValueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
   summaryValue: {
-    fontSize: 19,
-    fontWeight: '700',
-    letterSpacing: -0.5,
+    fontSize: 18,
+    fontWeight: '800',
+    letterSpacing: -0.4,
     fontVariant: ['tabular-nums'],
   },
   summaryLabel: {
     fontSize: 11,
     marginTop: 1,
-    letterSpacing: 0.1,
   },
   summaryIndicator: {
     position: 'absolute',
     bottom: 0,
-    left: 20,
-    right: 20,
-    height: 2,
-    borderRadius: 1,
+    left: 18,
+    right: 18,
+    height: 2.5,
+    borderRadius: 1.5,
+  },
+  shiftProgressFooter: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    gap: 5,
+  },
+  shiftProgressLabelRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  shiftProgressTitle: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  shiftProgressPct: {
+    fontSize: 11,
+    fontWeight: '800',
   },
   progressTrack: {
-    height: 2.5,
+    height: 5,
+    borderRadius: 3,
     width: '100%',
+    overflow: 'hidden',
   },
   progressFill: {
     height: '100%',
+    borderRadius: 3,
+  },
+
+  // Group Delivery Banner
+  groupBannerOuter: {
+    paddingHorizontal: 16,
+    paddingTop: 10,
+  },
+  activeGroupBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+    gap: 8,
+  },
+  activeGroupLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    flex: 1,
+    minWidth: 0,
+  },
+  activeGroupIconWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  activeGroupTitle: {
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+  activeGroupSub: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    marginTop: 1,
+  },
+  activeGroupActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  groupFilterToggle: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  groupFilterToggleText: {
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  startBatchMapBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  startBatchMapBtnText: {
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  createGroupPromptBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  promptIconCircle: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  promptTitle: {
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+  promptSub: {
+    fontSize: 11,
+    fontWeight: '500',
+    marginTop: 1,
   },
 
   // Search
   searchOuter: {
     paddingHorizontal: 16,
-    paddingTop: 12,
+    paddingTop: 8,
     paddingBottom: 8,
   },
   searchRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 42,
-    borderRadius: 12,
+    height: 44,
+    borderRadius: 13,
     borderWidth: 1,
-    paddingHorizontal: 12,
+    paddingLeft: 12,
+    paddingRight: 7,
     gap: 8,
   },
   searchInput: {
@@ -615,13 +1236,25 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     paddingVertical: 0,
   },
+  searchRightBtns: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  inlineScanBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 
   // List
   list: {
     paddingHorizontal: 16,
     paddingTop: 4,
     paddingBottom: 100,
-    gap: 10,
+    gap: 12,
   },
   center: {
     flex: 1,
@@ -631,120 +1264,234 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: 13,
-    fontWeight: '500',
+    fontWeight: '600',
   },
 
-  // Delivery Stop Card
-  card: {
-    borderRadius: 14,
+  // Waybill Stop Card
+  waybillCard: {
+    borderRadius: 16,
     borderWidth: 1,
     padding: 14,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
   },
-  cardMetaRow: {
+  waybillTopBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 8,
-    gap: 8,
+    paddingBottom: 10,
+    marginBottom: 12,
+    borderBottomWidth: 1,
+    gap: 6,
   },
-  cardMetaLeft: {
+  waybillTopLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 6,
     flex: 1,
     minWidth: 0,
   },
-  stopIndexText: {
-    fontSize: 12,
+  stopSeqBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 7,
+  },
+  stopSeqText: {
+    fontSize: 11.5,
     fontWeight: '800',
     fontVariant: ['tabular-nums'],
   },
-  metaDot: {
-    fontSize: 12,
+  barcodeChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 7,
   },
-  barcodeText: {
-    fontSize: 12,
-    fontWeight: '600',
+  barcodeChipText: {
+    fontSize: 11.5,
+    fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
-  routeText: {
-    fontSize: 12,
-    fontWeight: '500',
+  groupMemberBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 7,
+  },
+  groupMemberText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+  },
+  serviceTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 7,
     flexShrink: 1,
   },
-  statusInline: {
+  serviceTagText: {
+    fontSize: 10,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+    letterSpacing: 0.3,
+  },
+  topRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  inlineReorderPair: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  miniArrowBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statusPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
   },
   statusDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
   },
-  statusText: {
-    fontSize: 11.5,
+  statusPillText: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.3,
+  },
+
+  // A -> B Timeline
+  timelineSection: {
+    paddingLeft: 2,
+  },
+  timelineStopRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 11,
+  },
+  timelineGraphicCol: {
+    width: 18,
+    alignItems: 'center',
+  },
+  pinCircleA: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    borderWidth: 3,
+    backgroundColor: 'transparent',
+    marginTop: 3,
+  },
+  timelineConnector: {
+    width: 2,
+    flex: 1,
+    minHeight: 16,
+    marginVertical: 3,
+  },
+  pinCircleB: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+  timelineStopContent: {
+    flex: 1,
+    paddingBottom: 10,
+  },
+  timelineMicroLabel: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+    marginBottom: 2,
+  },
+  hubTitleText: {
+    fontSize: 12.5,
     fontWeight: '600',
   },
   recipientTitle: {
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '800',
     letterSpacing: -0.3,
-    marginBottom: 6,
-  },
-  addressRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 6,
-  },
-  addressIcon: {
-    marginTop: 2,
-  },
-  addressTextWrap: {
-    flex: 1,
+    marginBottom: 2,
   },
   addressStreet: {
     fontSize: 13.5,
-    fontWeight: '500',
+    fontWeight: '600',
     lineHeight: 18,
   },
   addressLocality: {
     fontSize: 12,
-    fontWeight: '400',
+    fontWeight: '500',
     marginTop: 1,
   },
+
+  // Note block
   noteBlock: {
-    marginTop: 10,
-    paddingVertical: 6,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 6,
+    marginTop: 8,
+    paddingVertical: 7,
     paddingHorizontal: 10,
-    borderLeftWidth: 2.5,
-    borderRadius: 4,
+    borderLeftWidth: 3,
+    borderRadius: 6,
   },
   noteText: {
+    flex: 1,
     fontSize: 12,
-    fontWeight: '500',
+    fontWeight: '600',
     lineHeight: 16,
   },
+
+  // Card Footer
   cardFooter: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 12,
-    paddingTop: 12,
+    marginTop: 10,
+    paddingTop: 11,
     borderTopWidth: 1,
-    gap: 10,
+    gap: 8,
   },
   secondaryActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 7,
   },
-  iconActionBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
+  actionPillBtn: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 5,
+    height: 38,
+    paddingHorizontal: 11,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  actionPillText: {
+    fontSize: 12.5,
+    fontWeight: '700',
   },
   primaryActionBtn: {
     flex: 1,
@@ -756,8 +1503,8 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   primaryActionText: {
-    fontSize: 13.5,
-    fontWeight: '600',
+    fontSize: 13,
+    fontWeight: '800',
     letterSpacing: -0.1,
   },
 
@@ -769,21 +1516,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: 28,
   },
   emptyIcon: {
-    width: 52,
-    height: 52,
-    borderRadius: 14,
+    width: 56,
+    height: 56,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 14,
   },
   emptyTitle: {
-    fontSize: 15,
-    fontWeight: '700',
+    fontSize: 16,
+    fontWeight: '800',
     marginBottom: 4,
   },
   emptySub: {
     fontSize: 13,
     textAlign: 'center',
     lineHeight: 18,
+  },
+  showAllFallbackBtn: {
+    marginTop: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 10,
   },
 });

@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { AuthProvider } from './src/context/AuthContext';
+import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 import AppNavigator from './src/navigation/AppNavigator';
 
@@ -11,6 +11,7 @@ import { GamificationProvider } from './src/context/GamificationContext';
 import CelebrationModal from './src/components/CelebrationModal';
 import { UpdateProvider } from './src/context/UpdateContext';
 import UpdateModal from './src/components/UpdateModal';
+import { GroupRouteProvider } from './src/context/GroupRouteContext';
 
 function MainAppShell() {
   const { colors, isDark } = useTheme();
@@ -82,13 +83,23 @@ function MainAppShell() {
   return content;
 }
 
+function RiderGroupShell() {
+  const { user } = useAuth();
+  const riderKey = user?.id ? `${user.acc_no || '1'}_${user.id}` : 'guest';
+  return (
+    <GroupRouteProvider riderKey={riderKey}>
+      <MainAppShell />
+    </GroupRouteProvider>
+  );
+}
+
 export default function App() {
   return (
     <AuthProvider>
       <ThemeProvider>
         <GamificationProvider>
           <UpdateProvider>
-            <MainAppShell />
+            <RiderGroupShell />
           </UpdateProvider>
         </GamificationProvider>
       </ThemeProvider>

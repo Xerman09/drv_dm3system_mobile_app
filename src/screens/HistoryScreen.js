@@ -8,7 +8,6 @@ import {
   TextInput,
   RefreshControl,
   ActivityIndicator,
-  Platform,
   Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -26,12 +25,16 @@ const TIMEFRAME_OPTIONS = [
 ];
 
 const STATUS_FILTERS = [
-  { id: 'ALL',          label: 'All Status' },
+  { id: 'ALL',          label: 'All Waybills' },
   { id: 'DELIVERED',    label: 'Delivered' },
-  { id: 'FOR DELIVERY', label: 'In Progress' },
+  { id: 'FOR DELIVERY', label: 'In Transit' },
   { id: 'RETURNED',     label: 'Returned' },
 ];
 
+/**
+ * HistoryScreen (Waybill & e-POD Audit Logs) styled after Philippine Delivery Rider Super-Apps
+ * featuring a Dark Blue summary banner, floating 4-metric KPI strip, timeframe chips, and waybill cards.
+ */
 export default function HistoryScreen({ navigation }) {
   const { user } = useAuth();
   const { colors, isDark } = useTheme();
@@ -142,7 +145,7 @@ export default function HistoryScreen({ navigation }) {
         border: isDark ? 'rgba(59, 130, 246, 0.35)' : '#93c5fd',
         text: isDark ? '#60a5fa' : '#1d4ed8',
         icon: 'bicycle',
-        label: 'IN PROGRESS',
+        label: 'IN TRANSIT',
       };
     }
     if (s === 'RETURNED' || s === 'CANCELLED') {
@@ -163,191 +166,188 @@ export default function HistoryScreen({ navigation }) {
     };
   }
 
-  // Header Component including KPIs and Filters
   const renderHeader = () => (
     <View style={styles.headerContainer}>
-      {/* Title Bar */}
-      <View style={styles.titleRow}>
-        <View style={styles.titleInfo}>
-          <Text style={[styles.mainTitle, { color: colors.text }]}>Delivery History</Text>
-          <Text style={[styles.mainSubtitle, { color: colors.subtext }]}>
-            Detailed audit logs, metrics & proof of delivery
-          </Text>
+      {/* Dark Blue Super-App Top Banner */}
+      <View style={[styles.topBanner, { backgroundColor: colors.primaryBanner }]}>
+        <View style={styles.titleRow}>
+          <View style={styles.titleInfo}>
+            <Text style={styles.bannerEyebrow}>RIDER DISPATCH RECORDS</Text>
+            <Text style={styles.mainTitle}>Waybill & e-POD Logs</Text>
+          </View>
+          <TouchableOpacity
+            style={styles.refreshIconButton}
+            onPress={() => fetchHistory(true)}
+            disabled={refreshing || loading}
+            activeOpacity={0.75}
+          >
+            <Ionicons
+              name="refresh"
+              size={18}
+              color="#ffffff"
+            />
+          </TouchableOpacity>
         </View>
-        <TouchableOpacity
-          style={[styles.refreshIconButton, { backgroundColor: colors.chipBackground, borderColor: colors.border }]}
-          onPress={() => fetchHistory(true)}
-          disabled={refreshing || loading}
-          activeOpacity={0.7}
-        >
-          <Ionicons
-            name="refresh"
-            size={18}
-            color={refreshing ? colors.primary : colors.text}
-          />
-        </TouchableOpacity>
       </View>
 
-      {/* KPI Cards Grid */}
-      <View style={styles.kpiGrid}>
-        {/* Total Deliveries */}
-        <View style={[styles.kpiCard, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
-          <View style={styles.kpiIconWrap}>
-            <Ionicons name="cube-outline" size={18} color={colors.primary} />
-          </View>
-          <Text style={[styles.kpiValue, { color: colors.text }]}>{kpis.total_count}</Text>
-          <Text style={[styles.kpiLabel, { color: colors.subtext }]}>Total Records</Text>
-        </View>
-
-        {/* Delivered & Completion */}
-        <View style={[styles.kpiCard, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
-          <View style={[styles.kpiIconWrap, { backgroundColor: isDark ? 'rgba(34,197,94,0.15)' : '#dcfce7' }]}>
-            <Ionicons name="checkmark-done" size={18} color="#22c55e" />
-          </View>
-          <View style={styles.kpiValueRow}>
-            <Text style={[styles.kpiValue, { color: colors.text }]}>{kpis.delivered_count}</Text>
-            <View style={[styles.rateBadge, { backgroundColor: isDark ? 'rgba(34,197,94,0.2)' : '#dcfce7' }]}>
-              <Text style={styles.rateBadgeText}>{kpis.completion_rate}%</Text>
+      {/* Floating 2x2 KPI Summary Grid */}
+      <View style={styles.kpiSectionOuter}>
+        <View style={styles.kpiGrid}>
+          {/* Total Deliveries */}
+          <View style={[styles.kpiCard, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
+            <View style={[styles.kpiIconWrap, { backgroundColor: colors.tint }]}>
+              <Ionicons name="receipt-outline" size={16} color={colors.primary} />
             </View>
+            <Text style={[styles.kpiValue, { color: colors.text }]}>{kpis.total_count}</Text>
+            <Text style={[styles.kpiLabel, { color: colors.subtext }]}>Total Waybills</Text>
           </View>
-          <Text style={[styles.kpiLabel, { color: colors.subtext }]}>Completed</Text>
-        </View>
 
-        {/* Active / In Transit */}
-        <View style={[styles.kpiCard, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
-          <View style={[styles.kpiIconWrap, { backgroundColor: isDark ? 'rgba(59,130,246,0.15)' : '#dbeafe' }]}>
-            <Ionicons name="bicycle-outline" size={18} color="#3b82f6" />
+          {/* Delivered & Completion */}
+          <View style={[styles.kpiCard, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
+            <View style={[styles.kpiIconWrap, { backgroundColor: isDark ? 'rgba(34,197,94,0.16)' : '#dcfce7' }]}>
+              <Ionicons name="checkmark-done" size={16} color="#22c55e" />
+            </View>
+            <View style={styles.kpiValueRow}>
+              <Text style={[styles.kpiValue, { color: colors.text }]}>{kpis.delivered_count}</Text>
+              <View style={[styles.rateBadge, { backgroundColor: isDark ? 'rgba(34,197,94,0.2)' : '#dcfce7' }]}>
+                <Text style={styles.rateBadgeText}>{kpis.completion_rate}%</Text>
+              </View>
+            </View>
+            <Text style={[styles.kpiLabel, { color: colors.subtext }]}>Completed</Text>
           </View>
-          <Text style={[styles.kpiValue, { color: colors.text }]}>{kpis.active_count}</Text>
-          <Text style={[styles.kpiLabel, { color: colors.subtext }]}>In Progress</Text>
-        </View>
 
-        {/* POD Secured */}
-        <View style={[styles.kpiCard, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
-          <View style={[styles.kpiIconWrap, { backgroundColor: isDark ? 'rgba(168,85,247,0.15)' : '#f3e8ff' }]}>
-            <Ionicons name="shield-checkmark-outline" size={18} color="#a855f7" />
+          {/* Active / In Transit */}
+          <View style={[styles.kpiCard, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
+            <View style={[styles.kpiIconWrap, { backgroundColor: isDark ? 'rgba(59,130,246,0.16)' : '#dbeafe' }]}>
+              <Ionicons name="bicycle-outline" size={16} color="#3b82f6" />
+            </View>
+            <Text style={[styles.kpiValue, { color: colors.text }]}>{kpis.active_count}</Text>
+            <Text style={[styles.kpiLabel, { color: colors.subtext }]}>In Transit</Text>
           </View>
-          <Text style={[styles.kpiValue, { color: colors.text }]}>{kpis.total_with_proof}</Text>
-          <Text style={[styles.kpiLabel, { color: colors.subtext }]}>Proof Captured</Text>
+
+          {/* POD Secured */}
+          <View style={[styles.kpiCard, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
+            <View style={[styles.kpiIconWrap, { backgroundColor: isDark ? 'rgba(245,158,11,0.16)' : '#fef3c7' }]}>
+              <Ionicons name="shield-checkmark-outline" size={16} color="#d97706" />
+            </View>
+            <Text style={[styles.kpiValue, { color: colors.text }]}>{kpis.total_with_proof}</Text>
+            <Text style={[styles.kpiLabel, { color: colors.subtext }]}>Proof Captured</Text>
+          </View>
         </View>
       </View>
 
-      {/* Timeframe Filter Pills */}
-      <View style={styles.filterSection}>
-        <Text style={[styles.filterSectionTitle, { color: colors.subtext }]}>TIMEFRAME</Text>
-        <FlatList
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          data={TIMEFRAME_OPTIONS}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.pillsScroll}
-          renderItem={({ item }) => {
-            const active = timeframe === item.id;
+      <View style={styles.controlsWrap}>
+        {/* Timeframe Filter Pills */}
+        <View style={styles.filterSection}>
+          <FlatList
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            data={TIMEFRAME_OPTIONS}
+            keyExtractor={(item) => item.id}
+            contentContainerStyle={styles.pillsScroll}
+            renderItem={({ item }) => {
+              const active = timeframe === item.id;
+              return (
+                <TouchableOpacity
+                  style={[
+                    styles.filterPill,
+                    {
+                      backgroundColor: active ? colors.primary : colors.surface,
+                      borderColor: active ? colors.primary : colors.cardBorder,
+                    },
+                  ]}
+                  onPress={() => setTimeframe(item.id)}
+                  activeOpacity={0.75}
+                >
+                  <Text
+                    style={[
+                      styles.filterPillText,
+                      {
+                        color: active ? colors.textOnPrimary : colors.subtext,
+                        fontWeight: active ? '800' : '600',
+                      },
+                    ]}
+                  >
+                    {item.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            }}
+          />
+        </View>
+
+        {/* Status Segment Selector */}
+        <View style={[styles.statusFilterRow, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
+          {STATUS_FILTERS.map((s) => {
+            const active = statusFilter === s.id;
             return (
               <TouchableOpacity
+                key={s.id}
                 style={[
-                  styles.filterPill,
+                  styles.statusPill,
                   {
-                    backgroundColor: active ? colors.primary : colors.chipBackground,
-                    borderColor: active ? colors.primary : colors.border,
+                    backgroundColor: active ? colors.tint : 'transparent',
                   },
                 ]}
-                onPress={() => setTimeframe(item.id)}
-                activeOpacity={0.7}
+                onPress={() => setStatusFilter(s.id)}
+                activeOpacity={0.75}
               >
                 <Text
                   style={[
-                    styles.filterPillText,
+                    styles.statusPillText,
                     {
-                      color: active ? colors.textOnPrimary : colors.subtext,
-                      fontWeight: active ? '700' : '500',
+                      color: active ? colors.primary : colors.subtext,
+                      fontWeight: active ? '800' : '600',
                     },
                   ]}
                 >
-                  {item.label}
+                  {s.label}
                 </Text>
               </TouchableOpacity>
             );
-          }}
-        />
-      </View>
+          })}
+        </View>
 
-      {/* Status Filter Pills */}
-      <View style={styles.statusFilterRow}>
-        {STATUS_FILTERS.map((s) => {
-          const active = statusFilter === s.id;
-          return (
+        {/* Search Bar */}
+        <View style={[styles.searchBar, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
+          <Ionicons name="search" size={17} color={colors.subtext} style={{ marginRight: 8 }} />
+          <TextInput
+            style={[styles.searchInput, { color: colors.text }]}
+            placeholder="Search waybill #, recipient, or address..."
+            placeholderTextColor={colors.muted}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            onSubmitEditing={() => fetchHistory(false)}
+            returnKeyType="search"
+          />
+          {searchQuery.length > 0 && (
             <TouchableOpacity
-              key={s.id}
-              style={[
-                styles.statusPill,
-                {
-                  backgroundColor: active
-                    ? isDark ? 'rgba(255,255,255,0.12)' : '#f4f4f5'
-                    : 'transparent',
-                  borderColor: active ? colors.primary : 'transparent',
-                },
-              ]}
-              onPress={() => setStatusFilter(s.id)}
+              onPress={() => setSearchQuery('')}
+              style={{ padding: 4 }}
+            >
+              <Ionicons name="close-circle" size={16} color={colors.subtext} />
+            </TouchableOpacity>
+          )}
+        </View>
+
+        {/* Results Header */}
+        <View style={styles.resultsInfoRow}>
+          <Text style={[styles.resultsCountText, { color: colors.subtext }]}>
+            Showing {deliveries.length} {deliveries.length === 1 ? 'waybill' : 'waybills'}
+          </Text>
+          {(timeframe !== 'all' || statusFilter !== 'ALL' || searchQuery.trim()) && (
+            <TouchableOpacity
+              onPress={() => {
+                setTimeframe('all');
+                setStatusFilter('ALL');
+                setSearchQuery('');
+              }}
               activeOpacity={0.7}
             >
-              <Text
-                style={[
-                  styles.statusPillText,
-                  {
-                    color: active ? colors.primary : colors.subtext,
-                    fontWeight: active ? '700' : '500',
-                  },
-                ]}
-              >
-                {s.label}
-              </Text>
+              <Text style={[styles.resetText, { color: colors.primary }]}>Reset Filters</Text>
             </TouchableOpacity>
-          );
-        })}
-      </View>
-
-      {/* Search Bar */}
-      <View style={[styles.searchBar, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
-        <Ionicons name="search" size={17} color={colors.subtext} style={{ marginRight: 8 }} />
-        <TextInput
-          style={[styles.searchInput, { color: colors.text }]}
-          placeholder="Search by recipient, tracking # or address..."
-          placeholderTextColor={colors.subtext}
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          onSubmitEditing={() => fetchHistory(false)}
-          returnKeyType="search"
-        />
-        {searchQuery.length > 0 && (
-          <TouchableOpacity
-            onPress={() => {
-              setSearchQuery('');
-            }}
-            style={{ padding: 4 }}
-          >
-            <Ionicons name="close-circle" size={16} color={colors.subtext} />
-          </TouchableOpacity>
-        )}
-      </View>
-
-      {/* Results Header */}
-      <View style={styles.resultsInfoRow}>
-        <Text style={[styles.resultsCountText, { color: colors.subtext }]}>
-          Showing {deliveries.length} {deliveries.length === 1 ? 'record' : 'records'}
-        </Text>
-        {(timeframe !== 'all' || statusFilter !== 'ALL' || searchQuery.trim()) && (
-          <TouchableOpacity
-            onPress={() => {
-              setTimeframe('all');
-              setStatusFilter('ALL');
-              setSearchQuery('');
-            }}
-            activeOpacity={0.7}
-          >
-            <Text style={[styles.resetText, { color: colors.primary }]}>Reset Filters</Text>
-          </TouchableOpacity>
-        )}
+          )}
+        </View>
       </View>
     </View>
   );
@@ -355,8 +355,8 @@ export default function HistoryScreen({ navigation }) {
   // Delivery History Card Item
   const renderItem = ({ item }) => {
     const statusTheme = getStatusTheme(item.status);
-    const hasPhoto = Boolean(item.has_photo);
-    const hasSig = Boolean(item.has_signature);
+    const hasPhoto = Boolean(item.has_photo || item.photo_url);
+    const hasSig = Boolean(item.has_signature || item.signature_url);
 
     return (
       <View
@@ -368,11 +368,13 @@ export default function HistoryScreen({ navigation }) {
           },
         ]}
       >
-        {/* Top Info Row */}
-        <View style={styles.cardHeader}>
-          <View style={styles.barcodeBox}>
-            <Ionicons name="barcode-outline" size={15} color={colors.subtext} style={{ marginRight: 5 }} />
-            <Text style={[styles.barcodeText, { color: colors.text }]}>{item.barcode || 'NO TRACKING'}</Text>
+        {/* Top Waybill Row */}
+        <View style={[styles.cardHeader, { borderBottomColor: colors.border }]}>
+          <View style={[styles.barcodeBox, { backgroundColor: colors.chipBackground }]}>
+            <Ionicons name="barcode-outline" size={14} color={colors.primary} />
+            <Text style={[styles.barcodeText, { color: colors.text }]}>
+              WB-{item.barcode || 'NO TRACKING'}
+            </Text>
           </View>
 
           <View
@@ -396,7 +398,7 @@ export default function HistoryScreen({ navigation }) {
           </Text>
 
           <View style={styles.addressRow}>
-            <Ionicons name="location-outline" size={14} color={colors.subtext} style={styles.cardIcon} />
+            <Ionicons name="location" size={14} color={colors.primary} style={styles.cardIcon} />
             <Text style={[styles.addressText, { color: colors.subtext }]} numberOfLines={2}>
               {item.full_address || item.address || 'Address on file'}
             </Text>
@@ -404,11 +406,11 @@ export default function HistoryScreen({ navigation }) {
 
           {/* Timestamps */}
           <View style={styles.timestampRow}>
-            <Ionicons name="time-outline" size={13} color={colors.subtext} style={styles.cardIcon} />
-            <Text style={[styles.timestampText, { color: colors.subtext }]}>
+            <Ionicons name="time-outline" size={13} color={colors.muted} style={styles.cardIcon} />
+            <Text style={[styles.timestampText, { color: colors.muted }]}>
               {item.deliver_date && item.deliver_date !== '0000-00-00 00:00:00'
                 ? `Delivered: ${formatDisplayDate(item.deliver_date)}`
-                : `Created: ${formatDisplayDate(item.created_date)}`}
+                : `Dispatched: ${formatDisplayDate(item.created_date)}`}
             </Text>
           </View>
         </View>
@@ -418,9 +420,15 @@ export default function HistoryScreen({ navigation }) {
           <View style={styles.proofBadgesRow}>
             {hasPhoto && (
               <TouchableOpacity
-                style={[styles.proofPill, { backgroundColor: isDark ? 'rgba(59,130,246,0.15)' : '#eff6ff', borderColor: isDark ? '#1d4ed8' : '#bfdbfe' }]}
+                style={[
+                  styles.proofPill,
+                  {
+                    backgroundColor: isDark ? 'rgba(59,130,246,0.16)' : '#eff6ff',
+                    borderColor: isDark ? '#1d4ed8' : '#bfdbfe',
+                  },
+                ]}
                 onPress={() => handleOpenPod(item)}
-                activeOpacity={0.7}
+                activeOpacity={0.75}
               >
                 <Ionicons name="camera" size={12} color="#3b82f6" />
                 <Text style={[styles.proofPillText, { color: '#3b82f6' }]}>Photo</Text>
@@ -429,12 +437,18 @@ export default function HistoryScreen({ navigation }) {
 
             {hasSig && (
               <TouchableOpacity
-                style={[styles.proofPill, { backgroundColor: isDark ? 'rgba(168,85,247,0.15)' : '#faf5ff', borderColor: isDark ? '#7e22ce' : '#e9d5ff' }]}
+                style={[
+                  styles.proofPill,
+                  {
+                    backgroundColor: isDark ? 'rgba(16,185,129,0.16)' : '#ecfdf5',
+                    borderColor: isDark ? '#047857' : '#a7f3d0',
+                  },
+                ]}
                 onPress={() => handleOpenPod(item)}
-                activeOpacity={0.7}
+                activeOpacity={0.75}
               >
-                <Ionicons name="create" size={12} color="#a855f7" />
-                <Text style={[styles.proofPillText, { color: '#a855f7' }]}>Signature</Text>
+                <Ionicons name="create" size={12} color="#10b981" />
+                <Text style={[styles.proofPillText, { color: '#10b981' }]}>Signed</Text>
               </TouchableOpacity>
             )}
 
@@ -447,11 +461,11 @@ export default function HistoryScreen({ navigation }) {
           </View>
 
           <TouchableOpacity
-            style={[styles.viewPodBtn, { backgroundColor: colors.chipBackground }]}
+            style={[styles.viewPodBtn, { backgroundColor: colors.tint }]}
             onPress={() => handleOpenPod(item)}
-            activeOpacity={0.7}
+            activeOpacity={0.75}
           >
-            <Text style={[styles.viewPodBtnText, { color: colors.primary }]}>View POD</Text>
+            <Text style={[styles.viewPodBtnText, { color: colors.primary }]}>Inspect e-POD</Text>
             <Ionicons name="chevron-forward" size={14} color={colors.primary} />
           </TouchableOpacity>
         </View>
@@ -464,7 +478,7 @@ export default function HistoryScreen({ navigation }) {
       {loading && !refreshing ? (
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={[styles.loadingText, { color: colors.subtext }]}>Loading delivery history...</Text>
+          <Text style={[styles.loadingText, { color: colors.subtext }]}>Loading waybill records...</Text>
         </View>
       ) : (
         <FlatList
@@ -484,12 +498,12 @@ export default function HistoryScreen({ navigation }) {
           }
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
-              <View style={[styles.emptyIconCircle, { backgroundColor: colors.chipBackground }]}>
-                <Ionicons name="file-tray-outline" size={38} color={colors.subtext} />
+              <View style={[styles.emptyIconCircle, { backgroundColor: colors.tint }]}>
+                <Ionicons name="receipt-outline" size={34} color={colors.primary} />
               </View>
-              <Text style={[styles.emptyTitle, { color: colors.text }]}>No Deliveries Found</Text>
+              <Text style={[styles.emptyTitle, { color: colors.text }]}>No Waybills Found</Text>
               <Text style={[styles.emptySub, { color: colors.subtext }]}>
-                No delivery history matches your selected timeframe or search criteria.
+                No delivery history matches your selected timeframe or search filter.
               </Text>
               <TouchableOpacity
                 style={[styles.emptyResetBtn, { backgroundColor: colors.primary }]}
@@ -501,21 +515,18 @@ export default function HistoryScreen({ navigation }) {
                 }}
                 activeOpacity={0.8}
               >
-                <Text style={[styles.emptyResetBtnText, { color: colors.textOnPrimary }]}>Clear All Filters</Text>
+                <Text style={[styles.emptyResetBtnText, { color: colors.textOnPrimary }]}>Show All Records</Text>
               </TouchableOpacity>
             </View>
           }
         />
       )}
 
-      {/* Proof of Delivery Detail Modal */}
+      {/* POD Viewer Modal */}
       <PodViewerModal
         visible={podModalVisible}
         delivery={selectedDelivery}
-        onClose={() => {
-          setPodModalVisible(false);
-          setSelectedDelivery(null);
-        }}
+        onClose={() => setPodModalVisible(false)}
       />
     </View>
   );
@@ -526,69 +537,85 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   listContent: {
-    paddingBottom: 40,
+    paddingBottom: 95,
   },
   loadingContainer: {
     flex: 1,
-    justifyContent: 'center',
     alignItems: 'center',
-    padding: 24,
+    justifyContent: 'center',
+    gap: 12,
   },
   loadingText: {
-    marginTop: 12,
-    fontSize: 14,
-    fontWeight: '500',
+    fontSize: 13.5,
+    fontWeight: '600',
   },
   headerContainer: {
+    marginBottom: 8,
+  },
+  topBanner: {
     paddingHorizontal: 16,
-    paddingTop: Platform.OS === 'web' ? 16 : 24,
-    paddingBottom: 8,
+    paddingTop: 16,
+    paddingBottom: 34,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
   },
   titleRow: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 16,
+    alignItems: 'center',
   },
   titleInfo: {
     flex: 1,
-    paddingRight: 12,
+  },
+  bannerEyebrow: {
+    color: '#93c5fd',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    marginBottom: 2,
   },
   mainTitle: {
+    color: '#ffffff',
     fontSize: 22,
     fontWeight: '800',
-    letterSpacing: -0.5,
-  },
-  mainSubtitle: {
-    fontSize: 12,
-    marginTop: 3,
-    lineHeight: 16,
+    letterSpacing: -0.4,
   },
   refreshIconButton: {
     width: 38,
     height: 38,
-    borderRadius: 10,
-    borderWidth: 1,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+  },
+  kpiSectionOuter: {
+    paddingHorizontal: 16,
+    marginTop: -20,
+    marginBottom: 14,
   },
   kpiGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    marginBottom: 16,
+    gap: 10,
   },
   kpiCard: {
-    width: '48%',
-    borderRadius: 14,
+    flex: 1,
+    minWidth: '46%',
+    borderRadius: 16,
+    padding: 13,
     borderWidth: 1,
-    padding: 12,
-    marginBottom: 10,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
   },
   kpiIconWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
+    width: 30,
+    height: 30,
+    borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 8,
@@ -596,88 +623,84 @@ const styles = StyleSheet.create({
   kpiValueRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 8,
   },
   kpiValue: {
-    fontSize: 20,
+    fontSize: 21,
     fontWeight: '800',
     letterSpacing: -0.5,
   },
   rateBadge: {
-    paddingHorizontal: 6,
+    paddingHorizontal: 7,
     paddingVertical: 2,
-    borderRadius: 6,
+    borderRadius: 999,
   },
   rateBadgeText: {
     fontSize: 11,
-    fontWeight: '700',
-    color: '#22c55e',
+    fontWeight: '800',
+    color: '#16a34a',
   },
   kpiLabel: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '600',
     marginTop: 2,
-    textTransform: 'uppercase',
-    letterSpacing: 0.3,
+  },
+  controlsWrap: {
+    paddingHorizontal: 16,
   },
   filterSection: {
-    marginBottom: 12,
-  },
-  filterSectionTitle: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-    marginBottom: 8,
-    marginLeft: 2,
+    marginBottom: 10,
   },
   pillsScroll: {
-    paddingRight: 10,
+    gap: 8,
   },
   filterPill: {
     paddingHorizontal: 14,
     paddingVertical: 7,
-    borderRadius: 20,
+    borderRadius: 999,
     borderWidth: 1,
-    marginRight: 8,
   },
   filterPillText: {
     fontSize: 12,
   },
   statusFilterRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 3,
+    gap: 4,
+    marginBottom: 12,
   },
   statusPill: {
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-    borderWidth: 1,
+    flex: 1,
+    paddingVertical: 7,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   statusPillText: {
-    fontSize: 12,
+    fontSize: 11.5,
   },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 12,
+    borderRadius: 13,
     borderWidth: 1,
     paddingHorizontal: 12,
-    height: 42,
-    marginBottom: 12,
+    height: 44,
+    marginBottom: 10,
   },
   searchInput: {
     flex: 1,
-    fontSize: 13,
-    paddingVertical: 0,
+    fontSize: 13.5,
+    fontWeight: '500',
   },
   resultsInfoRow: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 4,
-    marginBottom: 6,
+    alignItems: 'center',
+    marginBottom: 4,
+    paddingHorizontal: 2,
   },
   resultsCountText: {
     fontSize: 12,
@@ -685,146 +708,158 @@ const styles = StyleSheet.create({
   },
   resetText: {
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '800',
   },
+
+  // History Card
   historyCard: {
     marginHorizontal: 16,
-    marginBottom: 12,
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1,
     padding: 14,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
-    elevation: 1,
+    marginBottom: 11,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
   },
   cardHeader: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingBottom: 10,
     marginBottom: 10,
+    borderBottomWidth: 1,
   },
   barcodeBox: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 7,
   },
   barcodeText: {
-    fontSize: 13,
-    fontWeight: '700',
-    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    fontSize: 12,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
   },
   statusBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
+    paddingVertical: 4,
+    borderRadius: 999,
     borderWidth: 1,
   },
   statusBadgeText: {
     fontSize: 10,
     fontWeight: '800',
-    letterSpacing: 0.4,
+    letterSpacing: 0.3,
   },
   cardBody: {
-    marginBottom: 12,
+    gap: 5,
+    marginBottom: 11,
   },
   recipientName: {
-    fontSize: 15,
-    fontWeight: '700',
-    marginBottom: 6,
+    fontSize: 15.5,
+    fontWeight: '800',
+    letterSpacing: -0.2,
   },
   addressRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    marginBottom: 5,
+    gap: 6,
   },
   cardIcon: {
     marginTop: 2,
-    marginRight: 6,
   },
   addressText: {
     flex: 1,
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 13,
+    fontWeight: '500',
+    lineHeight: 18,
   },
   timestampRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 6,
+    marginTop: 2,
   },
   timestampText: {
-    fontSize: 11,
+    fontSize: 11.5,
+    fontWeight: '600',
   },
   cardFooter: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
+    alignItems: 'center',
     paddingTop: 10,
     borderTopWidth: 1,
   },
   proofBadgesRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 6,
   },
   proofPill: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 4,
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: 8,
     borderWidth: 1,
-    marginRight: 6,
   },
   proofPillText: {
     fontSize: 11,
-    fontWeight: '600',
-    marginLeft: 4,
+    fontWeight: '700',
   },
   viewPodBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
+    gap: 4,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 9,
   },
   viewPodBtnText: {
     fontSize: 12,
-    fontWeight: '700',
-    marginRight: 2,
+    fontWeight: '800',
   },
   emptyContainer: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 32,
-    paddingVertical: 60,
+    paddingVertical: 50,
+    paddingHorizontal: 24,
   },
   emptyIconCircle: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+    width: 64,
+    height: 64,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 16,
+    marginBottom: 14,
   },
   emptyTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    marginBottom: 8,
+    fontSize: 17,
+    fontWeight: '800',
+    marginBottom: 6,
   },
   emptySub: {
     fontSize: 13,
     textAlign: 'center',
-    lineHeight: 18,
-    marginBottom: 20,
+    lineHeight: 19,
+    marginBottom: 18,
   },
   emptyResetBtn: {
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 10,
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+    borderRadius: 11,
   },
   emptyResetBtnText: {
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '800',
   },
 });

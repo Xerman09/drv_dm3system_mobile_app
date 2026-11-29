@@ -18,6 +18,11 @@ import { useTheme } from '../context/ThemeContext';
 import { useGamification } from '../context/GamificationContext';
 import { apiRequest } from '../config/api';
 
+/**
+ * ReceivingScreen (Electronic Proof of Delivery / e-POD Capture)
+ * Styled after Philippine Delivery Rider Super-Apps (J&T / Lalamove / GrabExpress)
+ * with a Dark Blue header, waybill summary card, and theme-aware Photo + Signature verification steps.
+ */
 export default function ReceivingScreen({ navigation, route }) {
   const { user } = useAuth();
   const { colors, isDark } = useTheme();
@@ -106,7 +111,7 @@ export default function ReceivingScreen({ navigation, route }) {
     <script src="https://cdn.jsdelivr.net/npm/signature_pad@4.1.7/dist/signature_pad.umd.min.js"></script>
     <style>
       *{margin:0;padding:0;box-sizing:border-box;}
-      body,html{width:100%;height:100%;background:#fafafa;overflow:hidden;}
+      body,html{width:100%;height:100%;background:#f8fafc;overflow:hidden;}
       canvas{width:100%;height:100%;touch-action:none;display:block;cursor:crosshair;}
     </style>
   </head><body>
@@ -115,7 +120,7 @@ export default function ReceivingScreen({ navigation, route }) {
       const c=document.getElementById('c');
       function resize(){const r=Math.max(window.devicePixelRatio||1,1);c.width=c.offsetWidth*r;c.height=c.offsetHeight*r;c.getContext('2d').scale(r,r);}
       window.addEventListener('resize',resize);resize();
-      window.sigPad=new SignaturePad(c,{backgroundColor:'rgba(0,0,0,0)',penColor:'#0a0a0f',minWidth:1.5,maxWidth:3});
+      window.sigPad=new SignaturePad(c,{backgroundColor:'rgba(0,0,0,0)',penColor:'#0f172a',minWidth:1.5,maxWidth:3});
       window.sigPad.addEventListener('endStroke',()=>{
         const e=window.sigPad.isEmpty();
         const d=e?null:window.sigPad.toDataURL('image/png');
@@ -135,7 +140,7 @@ export default function ReceivingScreen({ navigation, route }) {
 
   async function submit() {
     if (!photoBase64 && (!signatureData || sigEmpty)) {
-      Alert.alert('Proof Required', 'Please add a photo or signature before confirming.');
+      Alert.alert('Proof Required', 'Please capture a drop-off photo or recipient signature before confirming.');
       return;
     }
     setSubmitting(true);
@@ -172,17 +177,17 @@ export default function ReceivingScreen({ navigation, route }) {
   }
 
   function cancelDelivery() {
-    Alert.alert('Cancel Delivery', 'This will revert the item to PENDING status.', [
-      { text: 'Keep', style: 'cancel' },
+    Alert.alert('Revert Waybill', 'This will revert the waybill back to PENDING status.', [
+      { text: 'Keep Active', style: 'cancel' },
       {
-        text: 'Yes, Cancel',
+        text: 'Yes, Revert',
         style: 'destructive',
         onPress: async () => {
           setCancelling(true);
           try {
             const res = await apiRequest('/api/cancel.php', { method: 'POST', body: { barcode } });
             if (res.status === 'success') {
-              Alert.alert('Cancelled', 'Delivery reverted to PENDING.', [
+              Alert.alert('Reverted', 'Delivery reverted to PENDING.', [
                 { text: 'OK', onPress: () => navigation.navigate('Deliveries') },
               ]);
             } else {
@@ -200,8 +205,9 @@ export default function ReceivingScreen({ navigation, route }) {
 
   if (loading) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#3a3af4" />
+      <View style={[styles.center, { backgroundColor: colors.background }]}>
+        <ActivityIndicator size="large" color={colors.primary} />
+        <Text style={[styles.loadingText, { color: colors.subtext }]}>Loading waybill details...</Text>
       </View>
     );
   }
@@ -209,252 +215,410 @@ export default function ReceivingScreen({ navigation, route }) {
   const isDone = (delivery?.status || '').toUpperCase() === 'DELIVERED';
 
   return (
-    <ScrollView style={[styles.root, { backgroundColor: colors.background }]} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-
-      {/* Nav bar */}
-      <View style={[styles.navBar, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
-        <TouchableOpacity style={[styles.backBtn, { backgroundColor: colors.chipBackground }]} onPress={() => navigation.goBack()}>
-          <Ionicons name="chevron-back" size={20} color={colors.text} />
+    <View style={[styles.root, { backgroundColor: colors.background }]}>
+      {/* Dark Blue Super-App Top Header */}
+      <View style={[styles.topBanner, { backgroundColor: colors.primaryBanner }]}>
+        <TouchableOpacity
+          style={styles.backBtn}
+          onPress={() => navigation.goBack()}
+          activeOpacity={0.75}
+        >
+          <Ionicons name="arrow-back" size={20} color="#ffffff" />
         </TouchableOpacity>
-        <Text style={[styles.navTitle, { color: colors.text }]}>#{barcode}</Text>
-        {!isDone && (
+
+        <View style={styles.bannerTitleCol}>
+          <Text style={styles.bannerEyebrow}>ELECTRONIC PROOF OF DELIVERY</Text>
+          <Text style={styles.navTitle}>WB-{barcode}</Text>
+        </View>
+
+        {!isDone ? (
           <TouchableOpacity
             style={styles.cancelBtn}
             onPress={cancelDelivery}
             disabled={cancelling}
+            activeOpacity={0.75}
           >
             {cancelling ? (
-              <ActivityIndicator size="small" color="#ff3b30" />
+              <ActivityIndicator size="small" color="#fda4af" />
             ) : (
-              <Text style={styles.cancelBtnText}>Cancel</Text>
+              <Text style={styles.cancelBtnText}>Revert</Text>
             )}
           </TouchableOpacity>
+        ) : (
+          <View style={{ width: 52 }} />
         )}
       </View>
 
-      {/* Delivery Info */}
-      <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
-        <View style={styles.cardLabelRow}>
-          <Text style={[styles.cardLabel, { color: colors.subtext }]}>Delivery Info</Text>
-          <View style={[styles.statusPill, isDone ? [styles.statusPillDone, isDark && { backgroundColor: '#27272a', borderColor: '#3f3f46' }] : [styles.statusPillActive, { backgroundColor: colors.tint, borderColor: colors.tintBorder }]]}>
-            <View style={[styles.statusDot, isDone ? styles.statusDotDone : [styles.statusDotActive, { backgroundColor: colors.primary }]]} />
-            <Text style={[styles.statusText, isDone ? [styles.statusTextDone, isDark && { color: '#a1a1aa' }] : [styles.statusTextActive, { color: colors.primary }]]}>
-              {isDone ? 'Delivered' : 'Active'}
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Waybill & Consignee Summary Card */}
+        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
+          <View style={styles.cardLabelRow}>
+            <View style={styles.waybillTagRow}>
+              <Ionicons name="receipt-outline" size={14} color={colors.primary} />
+              <Text style={[styles.cardLabel, { color: colors.subtext }]}>Consignee Details</Text>
+            </View>
+            <View
+              style={[
+                styles.statusPill,
+                {
+                  backgroundColor: isDone
+                    ? isDark ? 'rgba(16, 185, 129, 0.16)' : '#dcfce7'
+                    : colors.tint,
+                  borderColor: isDone
+                    ? isDark ? 'rgba(16, 185, 129, 0.35)' : '#86efac'
+                    : colors.tintBorder,
+                },
+              ]}
+            >
+              <View
+                style={[
+                  styles.statusDot,
+                  { backgroundColor: isDone ? '#10b981' : colors.primary },
+                ]}
+              />
+              <Text
+                style={[
+                  styles.statusText,
+                  { color: isDone ? (isDark ? '#6ee7b7' : '#15803d') : colors.primary },
+                ]}
+              >
+                {isDone ? 'DELIVERED' : 'IN TRANSIT'}
+              </Text>
+            </View>
+          </View>
+
+          <Text style={[styles.infoName, { color: colors.text }]}>
+            {delivery?.patient_name || `Consignee #${barcode}`}
+          </Text>
+
+          <View style={styles.infoRow}>
+            <Ionicons name="location" size={15} color={colors.primary} style={{ marginTop: 1 }} />
+            <Text style={[styles.infoVal, { color: colors.subtext }]}>
+              {delivery?.full_address || delivery?.address || 'No address specified'}
             </Text>
           </View>
-        </View>
 
-        <Text style={[styles.infoName, { color: colors.text }]}>{delivery?.patient_name || '—'}</Text>
-
-        <View style={styles.infoRow}>
-          <Ionicons name="location-sharp" size={13} color={colors.subtext} />
-          <Text style={[styles.infoVal, { color: colors.subtext }]}>
-            {delivery?.full_address || delivery?.address || 'No address'}
-          </Text>
-        </View>
-
-        <View style={styles.infoGrid}>
-          {[
-            { label: 'Route', val: delivery?.route || 'Standard' },
-            { label: 'Driver', val: delivery?.delivered_by || user?.username || '—' },
-            { label: 'Date', val: delivery?.deliver_date || 'Today' },
-          ].map((item, i) => (
-            <View key={i} style={[styles.infoGridItem, { backgroundColor: colors.chipBackground }]}>
-              <Text style={[styles.infoGridLabel, { color: colors.subtext }]}>{item.label}</Text>
-              <Text style={[styles.infoGridVal, { color: colors.text }]}>{item.val}</Text>
-            </View>
-          ))}
-        </View>
-
-        {delivery?.note ? (
-          <View style={[styles.noteBox, { backgroundColor: colors.chipBackground }]}>
-            <Ionicons name="document-text-outline" size={13} color={colors.subtext} />
-            <Text style={[styles.noteText, { color: colors.subtext }]}>{delivery.note}</Text>
+          <View style={styles.infoGrid}>
+            {[
+              { label: 'Service', val: delivery?.route || 'Express' },
+              { label: 'Rider', val: delivery?.delivered_by || user?.username || '—' },
+              { label: 'Schedule', val: delivery?.deliver_date || 'Today' },
+            ].map((item, i) => (
+              <View
+                key={i}
+                style={[
+                  styles.infoGridItem,
+                  { backgroundColor: colors.chipBackground, borderColor: colors.border },
+                ]}
+              >
+                <Text style={[styles.infoGridLabel, { color: colors.muted }]}>{item.label}</Text>
+                <Text style={[styles.infoGridVal, { color: colors.text }]} numberOfLines={1}>
+                  {item.val}
+                </Text>
+              </View>
+            ))}
           </View>
-        ) : null}
-      </View>
 
-      {/* POD Section */}
-      {!isDone && (
-        <View style={styles.card}>
-          <Text style={styles.cardLabel}>Proof of Delivery</Text>
-          <Text style={styles.cardDesc}>Photo + signature required to confirm</Text>
+          {delivery?.note ? (
+            <View
+              style={[
+                styles.noteBox,
+                {
+                  backgroundColor: isDark ? 'rgba(245, 158, 11, 0.08)' : '#fffbeb',
+                  borderLeftColor: '#f59e0b',
+                },
+              ]}
+            >
+              <Ionicons name="information-circle" size={15} color="#d97706" />
+              <Text style={[styles.noteText, { color: isDark ? '#fcd34d' : '#92400e' }]}>
+                {delivery.note}
+              </Text>
+            </View>
+          ) : null}
+        </View>
 
-          {/* Step 1: Photo */}
-          <View style={styles.stepSection}>
-            <View style={styles.stepHeader}>
-              <View style={styles.stepBadge}><Text style={styles.stepNum}>1</Text></View>
-              <Text style={styles.stepTitle}>Delivery Photo</Text>
+        {/* e-POD Verification Section */}
+        {!isDone && (
+          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
+            <View style={styles.podHeaderBlock}>
+              <Text style={[styles.cardLabel, { color: colors.primary }]}>PROOF OF DELIVERY (e-POD)</Text>
+              <Text style={[styles.cardDesc, { color: colors.subtext }]}>
+                Capture drop-off photo and recipient signature to complete waybill
+              </Text>
             </View>
 
-            {photoUri ? (
-              <View style={styles.photoPreviewWrap}>
-                <Image source={{ uri: photoUri }} style={styles.photoPreview} />
+            {/* Step 1: Drop-off Photo */}
+            <View style={styles.stepSection}>
+              <View style={styles.stepHeader}>
+                <View style={[styles.stepBadge, { backgroundColor: colors.primary }]}>
+                  <Text style={[styles.stepNum, { color: colors.textOnPrimary }]}>1</Text>
+                </View>
+                <Text style={[styles.stepTitle, { color: colors.text }]}>Parcel Drop-off Photo</Text>
+                {photoUri && (
+                  <View style={styles.capturedTag}>
+                    <Ionicons name="checkmark-circle" size={13} color="#10b981" />
+                    <Text style={styles.capturedTagText}>Attached</Text>
+                  </View>
+                )}
+              </View>
+
+              {photoUri ? (
+                <View style={styles.photoPreviewWrap}>
+                  <Image source={{ uri: photoUri }} style={styles.photoPreview} />
+                  <TouchableOpacity
+                    style={styles.photoRemoveBtn}
+                    onPress={() => { setPhotoUri(null); setPhotoBase64(null); }}
+                  >
+                    <Ionicons name="close" size={15} color="#fff" />
+                  </TouchableOpacity>
+                </View>
+              ) : (
                 <TouchableOpacity
-                  style={styles.photoRemoveBtn}
-                  onPress={() => { setPhotoUri(null); setPhotoBase64(null); }}
+                  style={[
+                    styles.photoEmpty,
+                    {
+                      backgroundColor: colors.inputBackground,
+                      borderColor: colors.cardBorder,
+                    },
+                  ]}
+                  activeOpacity={0.8}
+                  onPress={takeCamera}
                 >
-                  <Ionicons name="close" size={14} color="#fff" />
+                  <View style={[styles.photoEmptyIconCircle, { backgroundColor: colors.tint }]}>
+                    <Ionicons name="camera" size={24} color={colors.primary} />
+                  </View>
+                  <Text style={[styles.photoEmptyTitle, { color: colors.text }]}>
+                    Tap to capture parcel photo
+                  </Text>
+                  <Text style={[styles.photoEmptyText, { color: colors.muted }]}>
+                    Show waybill label or recipient handoff clearly
+                  </Text>
+                </TouchableOpacity>
+              )}
+
+              <View style={styles.photoBtns}>
+                <TouchableOpacity
+                  style={[
+                    styles.photoBtn,
+                    { backgroundColor: colors.chipBackground, borderColor: colors.cardBorder },
+                  ]}
+                  onPress={takeCamera}
+                  activeOpacity={0.75}
+                >
+                  <Ionicons name="camera-outline" size={16} color={colors.primary} />
+                  <Text style={[styles.photoBtnText, { color: colors.text }]}>Take Photo</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.photoBtn,
+                    { backgroundColor: colors.chipBackground, borderColor: colors.cardBorder },
+                  ]}
+                  onPress={pickGallery}
+                  activeOpacity={0.75}
+                >
+                  <Ionicons name="images-outline" size={16} color={colors.primary} />
+                  <Text style={[styles.photoBtnText, { color: colors.text }]}>Upload Gallery</Text>
                 </TouchableOpacity>
               </View>
-            ) : (
-              <View style={styles.photoEmpty}>
-                <Ionicons name="image-outline" size={32} color="#aeaeb2" />
-                <Text style={styles.photoEmptyText}>No photo yet</Text>
+            </View>
+
+            {/* Divider */}
+            <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+            {/* Step 2: Signature */}
+            <View style={styles.stepSection}>
+              <View style={styles.stepHeader}>
+                <View style={[styles.stepBadge, { backgroundColor: colors.primary }]}>
+                  <Text style={[styles.stepNum, { color: colors.textOnPrimary }]}>2</Text>
+                </View>
+                <Text style={[styles.stepTitle, { color: colors.text }]}>Consignee E-Signature</Text>
+                <TouchableOpacity
+                  style={[styles.clearSigBtn, { backgroundColor: colors.chipBackground }]}
+                  onPress={clearSignature}
+                >
+                  <Ionicons name="refresh-outline" size={12} color={colors.subtext} />
+                  <Text style={[styles.clearSigText, { color: colors.subtext }]}>Clear Pad</Text>
+                </TouchableOpacity>
               </View>
-            )}
 
-            <View style={styles.photoBtns}>
-              <TouchableOpacity style={styles.photoBtn} onPress={takeCamera}>
-                <Ionicons name="camera-outline" size={16} color="#0a0a0f" />
-                <Text style={styles.photoBtnText}>Camera</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.photoBtn} onPress={pickGallery}>
-                <Ionicons name="images-outline" size={16} color="#0a0a0f" />
-                <Text style={styles.photoBtnText}>Gallery</Text>
-              </TouchableOpacity>
+              <View style={[styles.sigCanvas, { borderColor: !sigEmpty ? '#10b981' : colors.cardBorder }]}>
+                {Platform.OS === 'web' ? (
+                  <iframe
+                    id="sigFrame"
+                    srcDoc={signatureHtml}
+                    style={{ width: '100%', height: '100%', border: 'none' }}
+                    title="Signature"
+                  />
+                ) : (
+                  <WebView
+                    ref={sigRef}
+                    originWhitelist={['*']}
+                    source={{ html: signatureHtml }}
+                    onMessage={handleSigMessage}
+                    style={{ flex: 1 }}
+                    scrollEnabled={false}
+                  />
+                )}
+              </View>
+
+              <Text style={[styles.sigHint, { color: !sigEmpty ? '#10b981' : colors.muted }]}>
+                {sigEmpty ? 'Ask recipient to sign inside the white box above' : '✓ E-Signature captured'}
+              </Text>
             </View>
-          </View>
 
-          {/* Divider */}
-          <View style={styles.divider} />
-
-          {/* Step 2: Signature */}
-          <View style={styles.stepSection}>
-            <View style={styles.stepHeader}>
-              <View style={styles.stepBadge}><Text style={styles.stepNum}>2</Text></View>
-              <Text style={styles.stepTitle}>Recipient Signature</Text>
-              <TouchableOpacity style={styles.clearSigBtn} onPress={clearSignature}>
-                <Text style={styles.clearSigText}>Clear</Text>
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.sigCanvas}>
-              {Platform.OS === 'web' ? (
-                <iframe
-                  id="sigFrame"
-                  srcDoc={signatureHtml}
-                  style={{ width: '100%', height: '100%', border: 'none' }}
-                  title="Signature"
-                />
+            {/* Submit CTA */}
+            <TouchableOpacity
+              style={[
+                styles.submitBtn,
+                { backgroundColor: colors.primary },
+                submitting && styles.submitBtnLoading,
+              ]}
+              onPress={submit}
+              disabled={submitting}
+              activeOpacity={0.85}
+            >
+              {submitting ? (
+                <ActivityIndicator color={colors.textOnPrimary} />
               ) : (
-                <WebView
-                  ref={sigRef}
-                  originWhitelist={['*']}
-                  source={{ html: signatureHtml }}
-                  onMessage={handleSigMessage}
-                  style={{ flex: 1 }}
-                  scrollEnabled={false}
-                />
+                <>
+                  <Ionicons name="checkmark-done-circle" size={20} color={colors.textOnPrimary} />
+                  <Text style={[styles.submitBtnText, { color: colors.textOnPrimary }]}>
+                    Complete Delivery & Upload POD
+                  </Text>
+                </>
               )}
-            </View>
+            </TouchableOpacity>
+          </View>
+        )}
 
-            <Text style={styles.sigHint}>
-              {sigEmpty ? 'Sign on the pad above' : '✓ Signature captured'}
+        {isDone && (
+          <View
+            style={[
+              styles.deliveredBanner,
+              {
+                backgroundColor: isDark ? 'rgba(16, 185, 129, 0.14)' : '#ecfdf5',
+                borderColor: isDark ? 'rgba(16, 185, 129, 0.35)' : '#a7f3d0',
+              },
+            ]}
+          >
+            <Ionicons name="checkmark-circle" size={22} color="#10b981" />
+            <Text style={[styles.deliveredText, { color: isDark ? '#6ee7b7' : '#065f46' }]}>
+              This waybill has been verified and marked as DELIVERED.
             </Text>
           </View>
-
-          {/* Submit */}
-          <TouchableOpacity
-            style={[styles.submitBtn, submitting && styles.submitBtnLoading]}
-            onPress={submit}
-            disabled={submitting}
-          >
-            {submitting ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <>
-                <Ionicons name="checkmark-circle-outline" size={18} color="#fff" />
-                <Text style={styles.submitBtnText}>Confirm Delivery</Text>
-              </>
-            )}
-          </TouchableOpacity>
-        </View>
-      )}
-
-      {isDone && (
-        <View style={styles.deliveredBanner}>
-          <Ionicons name="checkmark-circle" size={22} color="#34c759" />
-          <Text style={styles.deliveredText}>This delivery is already marked as delivered.</Text>
-        </View>
-      )}
-
-    </ScrollView>
+        )}
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#f2f2f7' },
-  scroll: { padding: 16, paddingBottom: 48, gap: 12 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f2f2f7' },
-
-  // Nav
-  navBar: {
+  root: {
+    flex: 1,
+  },
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  loadingText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  topBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingTop: Platform.OS === 'ios' ? 8 : 10,
-    marginBottom: 8,
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: Platform.OS === 'ios' ? 14 : 16,
+    paddingBottom: 16,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
   },
   backBtn: {
     width: 38,
     height: 38,
     borderRadius: 12,
-    backgroundColor: '#ffffff',
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 2,
+  },
+  bannerTitleCol: {
+    alignItems: 'center',
+  },
+  bannerEyebrow: {
+    color: '#93c5fd',
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.8,
   },
   navTitle: {
-    flex: 1,
-    textAlign: 'center',
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#0a0a0f',
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#ffffff',
+    letterSpacing: 0.3,
+    marginTop: 1,
   },
   cancelBtn: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 11,
     paddingVertical: 6,
+    borderRadius: 9,
+    backgroundColor: 'rgba(244, 63, 94, 0.18)',
+    borderWidth: 1,
+    borderColor: 'rgba(244, 63, 94, 0.35)',
   },
   cancelBtnText: {
-    fontSize: 14,
-    color: '#ff3b30',
-    fontWeight: '600',
+    fontSize: 12,
+    color: '#fda4af',
+    fontWeight: '700',
+  },
+  scroll: {
+    padding: 16,
+    paddingBottom: 48,
+    gap: 14,
   },
 
   // Card
   card: {
-    backgroundColor: '#ffffff',
-    borderRadius: 20,
-    padding: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
+    borderRadius: 18,
+    borderWidth: 1,
+    padding: 16,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.05,
-    shadowRadius: 12,
-    elevation: 3,
+    shadowRadius: 10,
+    elevation: 2,
   },
   cardLabelRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 10,
+  },
+  waybillTagRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   cardLabel: {
     fontSize: 11,
-    fontWeight: '700',
-    color: '#6e6e73',
+    fontWeight: '800',
     textTransform: 'uppercase',
-    letterSpacing: 0.8,
+    letterSpacing: 0.7,
+  },
+  podHeaderBlock: {
+    marginBottom: 14,
   },
   cardDesc: {
-    fontSize: 13,
-    color: '#6e6e73',
-    marginTop: 4,
-    marginBottom: 16,
+    fontSize: 12.5,
+    marginTop: 3,
+    fontWeight: '500',
   },
 
   // Status
@@ -465,135 +629,177 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 999,
+    borderWidth: 1,
   },
-  statusPillActive: { backgroundColor: '#ededfd' },
-  statusPillDone: { backgroundColor: '#edfaf2' },
-  statusDot: { width: 5, height: 5, borderRadius: 999 },
-  statusDotActive: { backgroundColor: '#3a3af4' },
-  statusDotDone: { backgroundColor: '#34c759' },
-  statusText: { fontSize: 11, fontWeight: '700' },
-  statusTextActive: { color: '#3a3af4' },
-  statusTextDone: { color: '#1a7a3a' },
+  statusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  statusText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    letterSpacing: 0.3,
+  },
 
   // Delivery info
   infoName: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#0a0a0f',
-    marginBottom: 8,
+    fontSize: 19,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+    marginBottom: 6,
   },
   infoRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 5,
+    gap: 6,
     marginBottom: 14,
   },
   infoVal: {
-    fontSize: 13,
-    color: '#6e6e73',
+    fontSize: 13.5,
     flex: 1,
-    lineHeight: 18,
+    lineHeight: 19,
+    fontWeight: '500',
   },
   infoGrid: {
     flexDirection: 'row',
     gap: 8,
-    marginBottom: 4,
   },
   infoGridItem: {
     flex: 1,
-    backgroundColor: '#f2f2f7',
-    borderRadius: 12,
+    borderRadius: 11,
     padding: 10,
+    borderWidth: 1,
   },
   infoGridLabel: {
     fontSize: 10,
-    color: '#aeaeb2',
-    fontWeight: '600',
+    fontWeight: '700',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginBottom: 3,
   },
   infoGridVal: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#0a0a0f',
+    fontSize: 12.5,
+    fontWeight: '800',
   },
   noteBox: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 6,
-    backgroundColor: '#f8f8fa',
-    borderRadius: 10,
+    gap: 7,
+    borderRadius: 8,
+    borderLeftWidth: 3,
     padding: 10,
-    marginTop: 10,
+    marginTop: 12,
   },
   noteText: {
-    fontSize: 13,
-    color: '#6e6e73',
+    fontSize: 12.5,
     flex: 1,
     lineHeight: 18,
-    fontStyle: 'italic',
+    fontWeight: '600',
+  },
+  divider: {
+    height: 1,
+    marginVertical: 16,
   },
 
-  divider: { height: 1, backgroundColor: '#f2f2f7', marginVertical: 16 },
-
   // Steps
-  stepSection: { gap: 10 },
+  stepSection: {
+    gap: 10,
+  },
   stepHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginBottom: 2,
   },
   stepBadge: {
     width: 22,
     height: 22,
-    borderRadius: 999,
-    backgroundColor: '#0a0a0f',
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepNum: { fontSize: 11, fontWeight: '800', color: '#fff' },
-  stepTitle: { fontSize: 14, fontWeight: '700', color: '#0a0a0f', flex: 1 },
-  clearSigBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-    backgroundColor: '#f2f2f7',
+  stepNum: {
+    fontSize: 11,
+    fontWeight: '800',
   },
-  clearSigText: { fontSize: 12, fontWeight: '600', color: '#6e6e73' },
+  stepTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    flex: 1,
+  },
+  capturedTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  capturedTagText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#10b981',
+  },
+  clearSigBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  clearSigText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
 
   // Photo
   photoPreviewWrap: {
-    height: 160,
+    height: 170,
     borderRadius: 14,
     overflow: 'hidden',
     position: 'relative',
   },
-  photoPreview: { width: '100%', height: '100%', resizeMode: 'cover' },
+  photoPreview: {
+    width: '100%',
+    height: '100%',
+    resizeMode: 'cover',
+  },
   photoRemoveBtn: {
     position: 'absolute',
-    top: 8,
-    right: 8,
-    width: 28,
-    height: 28,
-    borderRadius: 999,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    top: 10,
+    right: 10,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: 'rgba(15, 23, 42, 0.7)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   photoEmpty: {
-    height: 120,
+    height: 135,
     borderRadius: 14,
-    backgroundColor: '#f2f2f7',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    borderWidth: 2,
-    borderColor: '#e5e5ea',
+    gap: 5,
+    borderWidth: 1.5,
     borderStyle: 'dashed',
+    paddingHorizontal: 16,
   },
-  photoEmptyText: { fontSize: 13, color: '#aeaeb2', fontWeight: '500' },
+  photoEmptyIconCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
+  photoEmptyTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  photoEmptyText: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    textAlign: 'center',
+  },
   photoBtns: {
     flexDirection: 'row',
     gap: 8,
@@ -601,58 +807,67 @@ const styles = StyleSheet.create({
   photoBtn: {
     flex: 1,
     height: 42,
-    borderRadius: 12,
-    backgroundColor: '#f2f2f7',
+    borderRadius: 11,
+    borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
   },
-  photoBtnText: { fontSize: 13, fontWeight: '700', color: '#0a0a0f' },
+  photoBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
 
   // Signature
   sigCanvas: {
     height: 160,
     borderRadius: 14,
     overflow: 'hidden',
-    backgroundColor: '#fafafa',
+    backgroundColor: '#f8fafc',
     borderWidth: 1.5,
-    borderColor: '#e5e5ea',
   },
   sigHint: {
     fontSize: 12,
-    color: '#aeaeb2',
     textAlign: 'center',
-    fontWeight: '500',
+    fontWeight: '600',
   },
 
   // Submit
   submitBtn: {
     height: 52,
     borderRadius: 14,
-    backgroundColor: '#0a0a0f',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    marginTop: 8,
-    shadowColor: '#000',
+    marginTop: 14,
+    shadowColor: '#1e40af',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 12,
-    elevation: 6,
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+    elevation: 5,
   },
-  submitBtnLoading: { opacity: 0.7 },
-  submitBtnText: { fontSize: 15, fontWeight: '700', color: '#fff' },
+  submitBtnLoading: {
+    opacity: 0.7,
+  },
+  submitBtnText: {
+    fontSize: 15,
+    fontWeight: '800',
+  },
 
   // Delivered
   deliveredBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: '#edfaf2',
     borderRadius: 16,
+    borderWidth: 1,
     padding: 16,
   },
-  deliveredText: { fontSize: 14, color: '#1a7a3a', fontWeight: '600', flex: 1 },
+  deliveredText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    flex: 1,
+  },
 });

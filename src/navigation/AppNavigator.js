@@ -1,10 +1,9 @@
 import React from 'react';
-import { View, StyleSheet, Platform } from 'react-native';
+import { View, StyleSheet, Platform, ActivityIndicator } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
-import { ActivityIndicator } from 'react-native';
 
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -20,15 +19,18 @@ const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
 const TABS = [
-  { name: 'Deliveries', label: 'Deliveries', icon: 'cube', iconOutline: 'cube-outline' },
-  { name: 'History',    label: 'History',    icon: 'time', iconOutline: 'time-outline' },
-  { name: 'Scan',       label: 'Scan',       icon: 'barcode', iconOutline: 'barcode-outline' },
-  { name: 'RouteMap',   label: 'Map',        icon: 'map', iconOutline: 'map-outline' },
-  { name: 'Profile',    label: 'Profile',    icon: 'person', iconOutline: 'person-outline' },
+  { name: 'Deliveries', label: 'Orders',  icon: 'bicycle',   iconOutline: 'bicycle-outline' },
+  { name: 'History',    label: 'Waybills', icon: 'receipt',  iconOutline: 'receipt-outline' },
+  { name: 'Scan',       label: 'Scan',    icon: 'qr-code',   iconOutline: 'qr-code-outline', isCenter: true },
+  { name: 'RouteMap',   label: 'Map',     icon: 'navigate',  iconOutline: 'navigate-outline' },
+  { name: 'Profile',    label: 'Account', icon: 'person',    iconOutline: 'person-outline' },
 ];
 
+/**
+ * MainBottomTabs renders a Philippine Rider Super-App dock with an elevated Dark Blue Scan button in the center.
+ */
 function MainTabs() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
 
   return (
     <Tab.Navigator
@@ -48,29 +50,52 @@ function MainTabs() {
           ],
           tabBarLabelStyle: styles.tabLabel,
           safeAreaInsets: { bottom: 8 },
-          tabBarIcon: ({ focused }) => (
-            <View style={styles.tabIconWrap}>
-              <View
-                style={[
-                  styles.tabActiveIndicator,
-                  { backgroundColor: focused ? colors.primary : 'transparent' },
-                ]}
-              />
-              <Ionicons
-                name={focused ? tab.icon : tab.iconOutline}
-                size={20}
-                color={focused ? colors.primary : colors.muted}
-              />
-            </View>
-          ),
+          tabBarIcon: ({ focused }) => {
+            if (tab.isCenter) {
+              return (
+                <View
+                  style={[
+                    styles.centerScanButton,
+                    {
+                      backgroundColor: focused ? colors.primary : colors.primaryBanner,
+                      borderColor: colors.tabBar,
+                      shadowColor: colors.primary,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name={focused ? 'qr-code' : 'qr-code-outline'}
+                    size={22}
+                    color="#ffffff"
+                  />
+                </View>
+              );
+            }
+
+            return (
+              <View style={styles.tabIconWrap}>
+                <View
+                  style={[
+                    styles.tabActiveIndicator,
+                    { backgroundColor: focused ? colors.primary : 'transparent' },
+                  ]}
+                />
+                <Ionicons
+                  name={focused ? tab.icon : tab.iconOutline}
+                  size={21}
+                  color={focused ? colors.primary : colors.muted}
+                />
+              </View>
+            );
+          },
         };
       }}
     >
-      <Tab.Screen name="Deliveries" component={DashboardScreen} options={{ tabBarLabel: 'Deliveries' }} />
-      <Tab.Screen name="History"    component={HistoryScreen}   options={{ tabBarLabel: 'History' }} />
+      <Tab.Screen name="Deliveries" component={DashboardScreen} options={{ tabBarLabel: 'Orders' }} />
+      <Tab.Screen name="History"    component={HistoryScreen}   options={{ tabBarLabel: 'Waybills' }} />
       <Tab.Screen name="Scan"       component={ScanScreen}      options={{ tabBarLabel: 'Scan' }} />
       <Tab.Screen name="RouteMap"   component={RouteMapScreen}  options={{ tabBarLabel: 'Map' }} />
-      <Tab.Screen name="Profile"    component={ProfileScreen}   options={{ tabBarLabel: 'Profile' }} />
+      <Tab.Screen name="Profile"    component={ProfileScreen}   options={{ tabBarLabel: 'Account' }} />
     </Tab.Navigator>
   );
 }
@@ -115,10 +140,13 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
   },
   tabBar: {
-    height: Platform.OS === 'ios' ? 84 : 62,
+    height: Platform.OS === 'ios' ? 86 : 66,
     borderTopWidth: 1,
-    elevation: 0,
-    shadowOpacity: 0,
+    elevation: 10,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: -3 },
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
   },
   tabIconWrap: {
     alignItems: 'center',
@@ -129,13 +157,26 @@ const styles = StyleSheet.create({
   tabActiveIndicator: {
     position: 'absolute',
     top: -6,
-    width: 20,
-    height: 2,
-    borderRadius: 1,
+    width: 22,
+    height: 2.5,
+    borderRadius: 1.5,
+  },
+  centerScanButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: -16,
+    borderWidth: 3.5,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    elevation: 6,
   },
   tabLabel: {
     fontSize: 10.5,
-    fontWeight: '600',
+    fontWeight: '700',
     marginTop: 2,
     letterSpacing: 0.1,
   },

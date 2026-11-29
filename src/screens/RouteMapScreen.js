@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   View,
   Text,
@@ -15,7 +15,9 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { useGroupRoute, computeNearestNeighborOrder } from '../context/GroupRouteContext';
 import { apiRequest } from '../config/api';
+import GroupArrangementModal from '../components/GroupArrangementModal';
 
 const GEO_CACHE_KEY = '@drv_geocode_cache_v3';
 
@@ -33,7 +35,6 @@ function generateAddressCandidates(address, city, state, zip) {
   const candidates = [];
   const full = (address || '').trim();
 
-  // Clean street from units, suites, apartments, trailing letters
   const cleanedStreet = full
     .replace(/\b(apt\.?|apartment|suite|ste\.?|unit|bldg|fl|floor|bsmt|basement|#)\s*[\w\d\-]+/gi, '')
     .replace(/\b(Road|Rd|Street|St|Lane|Ln|Avenue|Ave|Drive|Dr|Boulevard|Blvd|Court|Ct|Way|Circle|Cir)\s+[A-Za-z0-9]\b/gi, '$1')
@@ -94,15 +95,31 @@ async function geocodeAddress(candidates, cache) {
   return null;
 }
 
+/**
+ * RouteMapScreen styled after Philippine Delivery Rider Super-Apps and synchronized with the
+ * DRV Website's Group Delivery & Route Arrangement engine (`drv/delivery/route_map.php`):
+ * - Renders active group batch stops in their exact arranged sequence (#1 -> #2 -> #3...)
+ * - Supports 1-tap "Auto Nearest" GPS optimization + "Arrange" modal editor
+ * - Launches either single-stop directions OR full multi-stop Google Maps route (`&waypoints=...`)
+ */
 export default function RouteMapScreen({ navigation, route }) {
   const { user } = useAuth();
   const { colors, isDark } = useTheme();
-  const [deliveries, setDeliveries] = useState([]);
-  const [geocodedDeliveries, setGeocodedDeliveries] = useState([]);
+  const {
+    groupName,
+    hasActiveGroup,
+    routeMode,
+    getArrangedDeliveries,
+    saveGroupArrangement,
+  } = useGroupRoute();
+
+  const [rawDeliveries, setRawDeliveries] = useState([]);
+  const [geocodedMap, setGeocodedMap] = useState({});
   const [loading, setLoading] = useState(true);
   const [riderLocation, setRiderLocation] = useState(null);
-  const [selectedStop, setSelectedStop] = useState(null);
+  const [selectedBarcode, setSelectedBarcode] = useState(null);
   const [routeMetrics, setRouteMetrics] = useState(null);
+  const [groupModalVisible, setGroupModalVisible] = useState(false);
   const webViewRef = useRef(null);
   const highlightBarcode = route?.params?.highlightBarcode;
 
@@ -127,23 +144,17 @@ export default function RouteMapScreen({ navigation, route }) {
         const res = await apiRequest(`/api/deliveries.php?rider_id=${user?.id || ''}&acc_no=${user?.acc_no || ''}&status=FOR DELIVERY`);
         if (res.status === 'success' && Array.isArray(res.data)) {
           const items = res.data;
-          setDeliveries(items);
+          setRawDeliveries(items);
 
           if (items.length > 0) {
-            const initial = highlightBarcode
-              ? items.find(d => String(d.barcode) === String(highlightBarcode)) || items[0]
-              : items[0];
-            setSelectedStop(initial);
-
-            // Load geocode cache
             let geoCache = { ...PRESET_GEO_CACHE };
             try {
               const saved = await AsyncStorage.getItem(GEO_CACHE_KEY);
               if (saved) geoCache = { ...geoCache, ...JSON.parse(saved) };
             } catch {}
 
-            // Geocode all stops
-            const geocoded = await Promise.all(
+            const nextGeoMap = {};
+            await Promise.all(
               items.map(async (item, idx) => {
                 const candidates = generateAddressCandidates(
                   item.full_address || item.address,
@@ -152,8 +163,7 @@ export default function RouteMapScreen({ navigation, route }) {
                   item.zip
                 );
                 const coords = await geocodeAddress(candidates, geoCache);
-                return {
-                  ...item,
+                nextGeoMap[String(item.barcode)] = {
                   lat: coords?.lat || (41.579 + idx * 0.05),
                   lng: coords?.lng || (-87.921 + idx * 0.05),
                   hasRealCoords: !!coords,
@@ -165,7 +175,7 @@ export default function RouteMapScreen({ navigation, route }) {
               await AsyncStorage.setItem(GEO_CACHE_KEY, JSON.stringify(geoCache));
             } catch {}
 
-            setGeocodedDeliveries(geocoded);
+            setGeocodedMap(nextGeoMap);
           }
         }
       } catch (err) {
@@ -175,17 +185,51 @@ export default function RouteMapScreen({ navigation, route }) {
       }
     }
     initMapData();
-  }, [user, highlightBarcode]);
+  }, [user]);
 
-  // Handle messages from Leaflet webview or web iframe
+  // Compute ordered stops strictly following Group Delivery & Arrangement
+  const orderedStops = useMemo(() => {
+    const arranged = getArrangedDeliveries(rawDeliveries, { onlyGroupIfActive: true });
+    return arranged.map((item, idx) => {
+      const geo = geocodedMap[String(item.barcode)];
+      return {
+        ...item,
+        lat: geo?.lat ?? (41.579 + idx * 0.05),
+        lng: geo?.lng ?? (-87.921 + idx * 0.05),
+      };
+    });
+  }, [rawDeliveries, geocodedMap, getArrangedDeliveries]);
+
+  // Keep selectedBarcode synchronized with highlightBarcode or first stop in arranged order
+  useEffect(() => {
+    if (orderedStops.length === 0) {
+      setSelectedBarcode(null);
+      return;
+    }
+    if (highlightBarcode && orderedStops.some(d => String(d.barcode) === String(highlightBarcode))) {
+      setSelectedBarcode(String(highlightBarcode));
+      return;
+    }
+    setSelectedBarcode(prev => {
+      if (prev && orderedStops.some(d => String(d.barcode) === String(prev))) {
+        return prev;
+      }
+      return String(orderedStops[0].barcode);
+    });
+  }, [orderedStops, highlightBarcode]);
+
+  const selectedStop = useMemo(() => {
+    if (!orderedStops.length) return null;
+    return orderedStops.find(d => String(d.barcode) === String(selectedBarcode)) || orderedStops[0];
+  }, [orderedStops, selectedBarcode]);
+
   useEffect(() => {
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       const handler = (e) => {
         try {
           const data = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
           if (data?.type === 'SELECT_STOP') {
-            const found = deliveries.find(d => String(d.barcode) === String(data.barcode));
-            if (found) setSelectedStop(found);
+            setSelectedBarcode(String(data.barcode));
           } else if (data?.type === 'ROUTE_METRICS') {
             setRouteMetrics({
               distanceMiles: data.distanceMiles,
@@ -197,14 +241,13 @@ export default function RouteMapScreen({ navigation, route }) {
       window.addEventListener('message', handler);
       return () => window.removeEventListener('message', handler);
     }
-  }, [deliveries]);
+  }, []);
 
   function handleWebViewMessage(e) {
     try {
       const data = JSON.parse(e.nativeEvent.data);
       if (data.type === 'SELECT_STOP') {
-        const found = deliveries.find(d => String(d.barcode) === String(data.barcode));
-        if (found) setSelectedStop(found);
+        setSelectedBarcode(String(data.barcode));
       } else if (data.type === 'ROUTE_METRICS') {
         setRouteMetrics({
           distanceMiles: data.distanceMiles,
@@ -212,6 +255,65 @@ export default function RouteMapScreen({ navigation, route }) {
         });
       }
     } catch {}
+  }
+
+  /**
+   * Auto-optimizes stop arrangement by nearest GPS distance (same algorithm as website's Auto Nearest)
+   */
+  function handleQuickAutoOptimize() {
+    if (orderedStops.length <= 1) return;
+    const origin = riderLocation || { lat: 41.8781, lng: -87.6298 };
+    const optimized = computeNearestNeighborOrder(origin, orderedStops);
+    const orderedBarcodes = optimized.map(s => String(s.barcode));
+    saveGroupArrangement({
+      orderedBarcodes,
+      selectedGroupBarcodes: hasActiveGroup ? orderedBarcodes : undefined,
+      mode: 'auto',
+    });
+    if (optimized[0]) {
+      setSelectedBarcode(String(optimized[0].barcode));
+    }
+  }
+
+  /**
+   * Opens all arranged stops in Google Maps with multi-stop `&waypoints=...`
+   * Mirrors `openAllInGoogleMaps(startPos, orderedStops)` in `drv/delivery/route_map.php`!
+   */
+  function openFullGroupRouteInGoogleMaps() {
+    if (!orderedStops.length) return;
+    if (orderedStops.length === 1) {
+      openExternalNavigation(orderedStops[0]);
+      return;
+    }
+
+    const coords = orderedStops.map(p => `${p.lat},${p.lng}`);
+    let origin;
+    let destination;
+    let waypoints;
+
+    if (riderLocation) {
+      origin = `${riderLocation.lat},${riderLocation.lng}`;
+      destination = coords[coords.length - 1];
+      waypoints = coords.slice(0, -1);
+    } else {
+      origin = coords[0];
+      destination = coords[coords.length - 1];
+      waypoints = coords.slice(1, -1);
+    }
+
+    const MAX_WAYPOINTS = 23;
+    if (waypoints.length > MAX_WAYPOINTS) {
+      waypoints = waypoints.slice(0, MAX_WAYPOINTS);
+    }
+
+    const url =
+      `https://www.google.com/maps/dir/?api=1` +
+      `&origin=${encodeURIComponent(origin)}` +
+      `&destination=${encodeURIComponent(destination)}` +
+      `&travelmode=driving` +
+      (waypoints.length ? `&waypoints=${encodeURIComponent(waypoints.join('|'))}` : '');
+
+    Linking.openURL(url).catch(err => console.warn('Could not open multi-stop Google Maps:', err));
   }
 
   function openExternalNavigation(stop) {
@@ -241,20 +343,21 @@ export default function RouteMapScreen({ navigation, route }) {
   }
 
   function prevStop() {
-    const i = deliveries.findIndex(d => d.barcode === selectedStop?.barcode);
-    const nextIdx = i > 0 ? i - 1 : deliveries.length - 1;
-    setSelectedStop(deliveries[nextIdx]);
+    if (!orderedStops.length) return;
+    const i = orderedStops.findIndex(d => String(d.barcode) === String(selectedStop?.barcode));
+    const nextIdx = i > 0 ? i - 1 : orderedStops.length - 1;
+    setSelectedBarcode(String(orderedStops[nextIdx].barcode));
   }
 
   function nextStop() {
-    const i = deliveries.findIndex(d => d.barcode === selectedStop?.barcode);
-    const nextIdx = i < deliveries.length - 1 ? i + 1 : 0;
-    setSelectedStop(deliveries[nextIdx]);
+    if (!orderedStops.length) return;
+    const i = orderedStops.findIndex(d => String(d.barcode) === String(selectedStop?.barcode));
+    const nextIdx = i < orderedStops.length - 1 ? i + 1 : 0;
+    setSelectedBarcode(String(orderedStops[nextIdx].barcode));
   }
 
-  // Generate Leaflet Map HTML with Apple-style desaturated tiles and precision road routing
   function getMapHtml() {
-    const stopsList = (geocodedDeliveries.length > 0 ? geocodedDeliveries : deliveries).map((d, i) => ({
+    const stopsList = orderedStops.map((d, i) => ({
       barcode: d.barcode,
       name: d.patient_name || `Stop ${i + 1}`,
       address: d.full_address || d.address || '',
@@ -266,6 +369,7 @@ export default function RouteMapScreen({ navigation, route }) {
 
     const stopsJson = JSON.stringify(stopsList);
     const riderJson = JSON.stringify(riderLocation || null);
+    const pinColor = colors.primary || '#1e40af';
 
     return `<!DOCTYPE html>
 <html>
@@ -276,17 +380,16 @@ export default function RouteMapScreen({ navigation, route }) {
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body, html, #map { width: 100%; height: 100%; background: ${isDark ? '#09090b' : '#f8fafc'}; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body, html, #map { width: 100%; height: 100%; background: ${isDark ? '#070d19' : '#f1f5f9'}; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     
-    /* Apple Maps style desaturated luxury tile presentation / dark mode inverted */
     .leaflet-tile {
       filter: ${isDark
-        ? 'brightness(0.62) invert(100%) hue-rotate(185deg) contrast(1.2) saturate(0.25)'
-        : 'saturate(0.2) contrast(1.08) brightness(1.03)'};
+        ? 'brightness(0.62) invert(100%) hue-rotate(185deg) contrast(1.2) saturate(0.28)'
+        : 'saturate(0.35) contrast(1.06) brightness(1.02)'};
     }
     
     .stop-pin {
-      background: #09090b;
+      background: #0f2350;
       color: #ffffff;
       border: 2px solid #ffffff;
       border-radius: 50%;
@@ -295,23 +398,23 @@ export default function RouteMapScreen({ navigation, route }) {
       display: flex;
       align-items: center;
       justify-content: center;
-      font-weight: 700;
+      font-weight: 800;
       font-size: 11.5px;
-      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.28);
+      box-shadow: 0 4px 10px rgba(15, 23, 42, 0.35);
       cursor: pointer;
       transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
     }
     .stop-pin-active {
-      background: #09090b;
-      width: 32px;
-      height: 32px;
+      background: ${pinColor};
+      width: 34px;
+      height: 34px;
       border: 2.5px solid #ffffff;
-      box-shadow: 0 0 0 3px #09090b, 0 6px 16px rgba(0, 0, 0, 0.35);
+      box-shadow: 0 0 0 3px ${pinColor}, 0 6px 16px rgba(30, 64, 175, 0.45);
       z-index: 1000 !important;
-      transform: scale(1.14);
+      transform: scale(1.12);
     }
     .rider-pin {
-      background: #09090b;
+      background: #1e40af;
       border: 2px solid #ffffff;
       border-radius: 50%;
       width: 28px;
@@ -323,46 +426,45 @@ export default function RouteMapScreen({ navigation, route }) {
       box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25);
     }
     .leaflet-popup-content-wrapper {
-      background: ${isDark ? '#18181b' : '#ffffff'};
+      background: ${isDark ? '#0f172a' : '#ffffff'};
       border-radius: 12px;
       padding: 6px;
       box-shadow: 0 8px 24px rgba(0,0,0,0.3);
-      border: 1px solid ${isDark ? '#27272a' : 'rgba(0,0,0,0.06)'};
+      border: 1px solid ${isDark ? '#1e293b' : 'rgba(0,0,0,0.06)'};
     }
     .popup-box {
       font-size: 12px;
       line-height: 1.35;
-      color: ${isDark ? '#f4f4f5' : '#09090b'};
+      color: ${isDark ? '#f8fafc' : '#0f172a'};
     }
     .popup-barcode {
-      font-weight: 600;
-      color: ${isDark ? '#a1a1aa' : '#71717a'};
+      font-weight: 700;
+      color: #3b82f6;
       font-size: 10px;
     }
     .popup-name {
-      font-weight: 700;
+      font-weight: 800;
       font-size: 13px;
       margin: 2px 0;
-      color: ${isDark ? '#ffffff' : '#09090b'};
+      color: ${isDark ? '#ffffff' : '#0f172a'};
     }
     .popup-addr {
-      color: ${isDark ? '#a1a1aa' : '#71717a'};
+      color: ${isDark ? '#94a3b8' : '#475569'};
       font-size: 11px;
     }
     .route-loader {
       position: absolute;
-      top: 66px;
+      top: 112px;
       left: 50%;
       transform: translateX(-50%);
-      background: rgba(9, 9, 11, 0.88);
+      background: rgba(15, 35, 80, 0.9);
       color: #ffffff;
-      padding: 5px 12px;
+      padding: 6px 14px;
       border-radius: 20px;
-      font-size: 10.5px;
-      font-weight: 500;
+      font-size: 11px;
+      font-weight: 700;
       z-index: 1000;
       letter-spacing: 0.2px;
-      backdrop-filter: blur(8px);
     }
     .leaflet-control-attribution {
       display: none !important;
@@ -371,7 +473,7 @@ export default function RouteMapScreen({ navigation, route }) {
 </head>
 <body>
   <div id="map"></div>
-  <div id="loader" class="route-loader">Calculating road route…</div>
+  <div id="loader" class="route-loader">Calculating arranged route…</div>
 
   <script>
     function postMessageToApp(obj) {
@@ -400,30 +502,29 @@ export default function RouteMapScreen({ navigation, route }) {
       L.marker([rider.lat, rider.lng], {
         icon: L.divIcon({
           className: 'rider-pin',
-          html: '📍',
+          html: '🏍️',
           iconSize: [28, 28],
           iconAnchor: [14, 14]
         })
-      }).bindPopup('<div class="popup-box"><b>Your Location</b></div>').addTo(map);
+      }).bindPopup('<div class="popup-box"><b>Rider GPS Location</b></div>').addTo(map);
 
       waypoints.push([rider.lat, rider.lng]);
     }
 
-    // Place Stop Markers
     stops.forEach((s) => {
       const isSelected = s.selected;
       const marker = L.marker([s.lat, s.lng], {
         icon: L.divIcon({
           className: isSelected ? 'stop-pin stop-pin-active' : 'stop-pin',
           html: s.seq,
-          iconSize: isSelected ? [32, 32] : [28, 28],
-          iconAnchor: isSelected ? [16, 16] : [14, 14]
+          iconSize: isSelected ? [34, 34] : [28, 28],
+          iconAnchor: isSelected ? [17, 17] : [14, 14]
         })
       }).addTo(map);
 
       marker.bindPopup(
         '<div class="popup-box">' +
-          '<div class="popup-barcode">#' + s.barcode + ' · Stop ' + s.seq + '</div>' +
+          '<div class="popup-barcode">WB-' + s.barcode + ' · Stop #' + s.seq + '</div>' +
           '<div class="popup-name">' + s.name + '</div>' +
           '<div class="popup-addr">' + s.address + '</div>' +
         '</div>'
@@ -436,7 +537,6 @@ export default function RouteMapScreen({ navigation, route }) {
       waypoints.push([s.lat, s.lng]);
     });
 
-    // Fetch Road Route via OSRM
     async function loadDrivingRoute() {
       const loader = document.getElementById('loader');
       if (waypoints.length < 2) {
@@ -454,8 +554,8 @@ export default function RouteMapScreen({ navigation, route }) {
         dashArray: '5, 7'
       }).addTo(map);
       map.fitBounds(waypoints, {
-        paddingTopLeft: [70, 24],
-        paddingBottomRight: [24, 190]
+        paddingTopLeft: [110, 24],
+        paddingBottomRight: [24, 225]
       });
 
       try {
@@ -472,18 +572,16 @@ export default function RouteMapScreen({ navigation, route }) {
           if (initialLine) map.removeLayer(initialLine);
           const route = json.routes[0];
           
-          // Outer subtle casing for road definition
           L.geoJSON(route.geometry, {
             style: {
-              color: '#000000',
+              color: '#0f172a',
               weight: 7,
-              opacity: 0.12,
+              opacity: 0.16,
               lineCap: 'round',
               lineJoin: 'round'
             }
           }).addTo(map);
 
-          // Dynamic turn-by-turn road line
           const routeLayer = L.geoJSON(route.geometry, {
             style: {
               color: '${colors.routePolyline || '#2563eb'}',
@@ -495,8 +593,8 @@ export default function RouteMapScreen({ navigation, route }) {
           }).addTo(map);
 
           map.fitBounds(routeLayer.getBounds(), {
-            paddingTopLeft: [70, 24],
-            paddingBottomRight: [24, 190]
+            paddingTopLeft: [110, 24],
+            paddingBottomRight: [24, 225]
           });
 
           const distMiles = (route.distance / 1609.34).toFixed(1);
@@ -520,53 +618,121 @@ export default function RouteMapScreen({ navigation, route }) {
 </html>`;
   }
 
-  const selIdx = deliveries.findIndex(d => d.barcode === selectedStop?.barcode);
+  const selIdx = orderedStops.findIndex(d => String(d.barcode) === String(selectedStop?.barcode));
   const phone = selectedStop?.phone || selectedStop?.contact_number || selectedStop?.mobile;
-
-  // Clean patient presentation
   const rawName = (selectedStop?.patient_name || '').trim();
-  const displayName = rawName && rawName !== '2, 2 2' ? rawName : `Patient Order #${selectedStop?.barcode || ''}`;
+  const displayName = rawName && rawName !== '2, 2 2' ? rawName : `Consignee Order #${selectedStop?.barcode || ''}`;
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
-      {/* Top Floating Glass Card */}
-      <View
-        style={[
-          styles.topBar,
-          {
-            backgroundColor: isDark ? 'rgba(24, 24, 27, 0.92)' : 'rgba(255, 255, 255, 0.92)',
-            borderColor: isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.08)',
-          },
-        ]}
-      >
-        <View style={styles.topBarLeft}>
-          <Text style={[styles.routePill, { backgroundColor: isDark ? '#27272a' : '#f4f4f5', color: colors.primary }]}>
-            OPTIMIZED DISPATCH
-          </Text>
-          <View style={styles.routeStatsRow}>
-            <Text style={[styles.routeEtaText, { color: colors.text }]}>
-              {routeMetrics ? `${routeMetrics.durationMins} min` : 'In Transit'}
-            </Text>
-            <Text style={[styles.routeDot, { color: colors.subtext }]}>·</Text>
-            <Text style={[styles.routeDistanceText, { color: colors.subtext }]}>
-              {routeMetrics ? `${routeMetrics.distanceMiles} mi` : ''} ({deliveries.length} stops)
-            </Text>
-          </View>
-        </View>
-        <TouchableOpacity
-          style={[styles.recenterBtn, { backgroundColor: isDark ? '#27272a' : '#f4f4f5' }]}
-          onPress={() => setSelectedStop(deliveries[0])}
-          activeOpacity={0.7}
+      {/* Top Floating Dark Blue Super-App Telemetry & Group Arrangement Controls */}
+      <View style={styles.topFloatingStack}>
+        <View
+          style={[
+            styles.topBar,
+            {
+              backgroundColor: colors.primaryBanner,
+              borderColor: 'rgba(147, 197, 253, 0.22)',
+            },
+          ]}
         >
-          <Ionicons name="navigate" size={15} color={colors.text} />
-        </TouchableOpacity>
+          <View style={styles.topBarIconWrap}>
+            <Ionicons name={hasActiveGroup ? 'git-branch' : 'bicycle'} size={18} color="#93c5fd" />
+          </View>
+          <View style={styles.topBarLeft}>
+            <Text style={styles.routePill} numberOfLines={1}>
+              {hasActiveGroup ? groupName.toUpperCase() : 'LIVE EXPRESS ROUTE'} ·{' '}
+              {routeMode === 'auto' ? 'AUTO NEAREST' : 'ARRANGED ORDER'}
+            </Text>
+            <View style={styles.routeStatsRow}>
+              <Text style={styles.routeEtaText}>
+                {routeMetrics ? `${routeMetrics.durationMins} mins` : 'Active Route'}
+              </Text>
+              <Text style={styles.routeDot}>·</Text>
+              <Text style={styles.routeDistanceText}>
+                {routeMetrics ? `${routeMetrics.distanceMiles} mi · ` : ''}
+                {orderedStops.length} stops
+              </Text>
+            </View>
+          </View>
+          <TouchableOpacity
+            style={styles.recenterBtn}
+            onPress={() => orderedStops[0] && setSelectedBarcode(String(orderedStops[0].barcode))}
+            activeOpacity={0.75}
+          >
+            <Ionicons name="locate" size={16} color="#ffffff" />
+          </TouchableOpacity>
+        </View>
+
+        {/* Map Arrangement Action Chips (Matches Website: Auto Nearest | Arrange Stops | Full Google Maps) */}
+        <View style={styles.mapToolbarRow}>
+          <TouchableOpacity
+            style={[
+              styles.mapToolChip,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.primary,
+              },
+            ]}
+            onPress={() => setGroupModalVisible(true)}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="reorder-three" size={15} color={colors.primary} />
+            <Text style={[styles.mapToolChipText, { color: colors.primary }]}>
+              Group & Arrange ({orderedStops.length})
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.mapToolChip,
+              {
+                backgroundColor: routeMode === 'auto' ? colors.primary : colors.surface,
+                borderColor: routeMode === 'auto' ? colors.primary : colors.cardBorder,
+              },
+            ]}
+            onPress={handleQuickAutoOptimize}
+            activeOpacity={0.85}
+          >
+            <Ionicons
+              name="sparkles"
+              size={12}
+              color={routeMode === 'auto' ? colors.textOnPrimary : colors.primary}
+            />
+            <Text
+              style={[
+                styles.mapToolChipText,
+                { color: routeMode === 'auto' ? colors.textOnPrimary : colors.text },
+              ]}
+            >
+              Auto Nearest
+            </Text>
+          </TouchableOpacity>
+
+          {orderedStops.length > 1 && (
+            <TouchableOpacity
+              style={[
+                styles.mapToolChip,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.cardBorder,
+                },
+              ]}
+              onPress={openFullGroupRouteInGoogleMaps}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="map" size={12} color="#10b981" />
+              <Text style={[styles.mapToolChipText, { color: colors.text }]}>Full G-Maps</Text>
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
 
       {/* Map View */}
       {loading ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="small" color="#09090b" />
-          <Text style={styles.loadingText}>Locating stops…</Text>
+        <View style={[styles.center, { backgroundColor: colors.background }]}>
+          <ActivityIndicator size="small" color={colors.primary} />
+          <Text style={[styles.loadingText, { color: colors.subtext }]}>Mapping arranged waybills…</Text>
         </View>
       ) : Platform.OS === 'web' ? (
         <iframe
@@ -584,37 +750,43 @@ export default function RouteMapScreen({ navigation, route }) {
         />
       )}
 
-      {/* Luxury Bottom Sheet */}
+      {/* Waybill Dispatch Bottom Sheet */}
       {selectedStop && (
         <View style={[styles.bottomSheet, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
-          {/* Subtle Pull Handle */}
-          <View style={[styles.sheetHandle, { backgroundColor: isDark ? '#3f3f46' : '#e4e4e7' }]} />
+          <View style={[styles.sheetHandle, { backgroundColor: isDark ? '#334155' : '#cbd5e1' }]} />
 
           {/* Stop Header Row */}
           <View style={styles.sheetHeader}>
             <View style={styles.sheetHeaderLeft}>
               <View style={[styles.stopBadge, { backgroundColor: colors.primary }]}>
-                <Text style={styles.stopBadgeText}>{selIdx + 1}</Text>
+                <Text style={[styles.stopBadgeText, { color: colors.textOnPrimary }]}>
+                  #{selIdx + 1}
+                </Text>
               </View>
               <View>
-                <Text style={[styles.stopSubtitle, { color: colors.subtext }]}>STOP {selIdx + 1} OF {deliveries.length}</Text>
-                <Text style={[styles.barcodeText, { color: colors.text }]}>#{selectedStop.barcode}</Text>
+                <Text style={[styles.stopSubtitle, { color: colors.primary }]}>
+                  SEQ {selIdx + 1} OF {orderedStops.length} ·{' '}
+                  {hasActiveGroup ? groupName.toUpperCase() : 'ARRANGED'}
+                </Text>
+                <Text style={[styles.barcodeText, { color: colors.text }]}>
+                  WB-{selectedStop.barcode}
+                </Text>
               </View>
             </View>
 
-            {deliveries.length > 1 && (
+            {orderedStops.length > 1 && (
               <View style={styles.stepperWrap}>
                 <TouchableOpacity
-                  style={[styles.stepperBtn, { backgroundColor: isDark ? '#27272a' : '#f4f4f5' }]}
+                  style={[styles.stepperBtn, { backgroundColor: colors.chipBackground }]}
                   onPress={prevStop}
-                  activeOpacity={0.6}
+                  activeOpacity={0.7}
                 >
                   <Ionicons name="chevron-back" size={15} color={colors.text} />
                 </TouchableOpacity>
                 <TouchableOpacity
-                  style={[styles.stepperBtn, { backgroundColor: isDark ? '#27272a' : '#f4f4f5' }]}
+                  style={[styles.stepperBtn, { backgroundColor: colors.chipBackground }]}
                   onPress={nextStop}
-                  activeOpacity={0.6}
+                  activeOpacity={0.7}
                 >
                   <Ionicons name="chevron-forward" size={15} color={colors.text} />
                 </TouchableOpacity>
@@ -622,12 +794,21 @@ export default function RouteMapScreen({ navigation, route }) {
             )}
           </View>
 
-          {/* Recipient Details */}
-          <View style={styles.recipientSection}>
-            <Text style={[styles.recipientName, { color: colors.text }]}>{displayName}</Text>
-            <Text style={[styles.recipientAddress, { color: colors.subtext }]} numberOfLines={2}>
-              {selectedStop.full_address || selectedStop.address || 'Address pending'}
-            </Text>
+          {/* Consignee Details */}
+          <View style={[styles.recipientSection, { backgroundColor: colors.inputBackground, borderColor: colors.border }]}>
+            <View style={styles.recipientPinCol}>
+              <View style={[styles.dropPinIcon, { backgroundColor: colors.primary }]}>
+                <Ionicons name="location" size={12} color="#ffffff" />
+              </View>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.recipientName, { color: colors.text }]} numberOfLines={1}>
+                {displayName}
+              </Text>
+              <Text style={[styles.recipientAddress, { color: colors.subtext }]} numberOfLines={2}>
+                {selectedStop.full_address || selectedStop.address || 'Address pending'}
+              </Text>
+            </View>
           </View>
 
           {/* Action Row */}
@@ -637,14 +818,18 @@ export default function RouteMapScreen({ navigation, route }) {
                 style={[
                   styles.callIconBtn,
                   {
-                    backgroundColor: isDark ? '#27272a' : '#f4f4f5',
-                    borderColor: isDark ? '#3f3f46' : '#e4e4e7',
+                    backgroundColor: colors.chipBackground,
+                    borderColor: colors.cardBorder,
                   },
                 ]}
-                onPress={() => Linking.openURL(`tel:${phone}`)}
-                activeOpacity={0.7}
+                onPress={() =>
+                  Linking.openURL(`tel:${phone}`).catch(err =>
+                    console.warn('Could not open dialer:', err)
+                  )
+                }
+                activeOpacity={0.75}
               >
-                <Ionicons name="call" size={15} color={colors.text} />
+                <Ionicons name="call" size={16} color={colors.primary} />
               </TouchableOpacity>
             )}
 
@@ -652,28 +837,39 @@ export default function RouteMapScreen({ navigation, route }) {
               style={[
                 styles.navBtn,
                 {
-                  backgroundColor: isDark ? '#27272a' : '#f4f4f5',
-                  borderColor: isDark ? '#3f3f46' : '#e4e4e7',
+                  backgroundColor: colors.chipBackground,
+                  borderColor: colors.cardBorder,
                 },
               ]}
               onPress={() => openExternalNavigation(selectedStop)}
-              activeOpacity={0.7}
+              activeOpacity={0.75}
             >
-              <Ionicons name="navigate-outline" size={15} color={colors.text} />
-              <Text style={[styles.navBtnText, { color: colors.text }]}>Directions</Text>
+              <Ionicons name="navigate" size={15} color={colors.primary} />
+              <Text style={[styles.navBtnText, { color: colors.text }]}>Stop Nav</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               style={[styles.deliverBtn, { backgroundColor: colors.primary }]}
               onPress={() => navigation.navigate('Receiving', { barcode: selectedStop.barcode })}
-              activeOpacity={0.88}
+              activeOpacity={0.85}
             >
-              <Text style={styles.deliverBtnText}>Deliver</Text>
-              <Ionicons name="arrow-forward" size={14} color="#ffffff" />
+              <Text style={[styles.deliverBtnText, { color: colors.textOnPrimary }]}>
+                Arrived / POD
+              </Text>
+              <Ionicons name="arrow-forward-circle" size={16} color={colors.textOnPrimary} />
             </TouchableOpacity>
           </View>
         </View>
       )}
+
+      {/* Group Delivery & Stop Arrangement Modal */}
+      <GroupArrangementModal
+        visible={groupModalVisible}
+        onClose={() => setGroupModalVisible(false)}
+        deliveries={rawDeliveries}
+        geocodedLookup={geocodedMap}
+        riderLocation={riderLocation}
+      />
     </View>
   );
 }
@@ -681,68 +877,99 @@ export default function RouteMapScreen({ navigation, route }) {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#ffffff',
   },
 
-  // Top Floating Glass Card
-  topBar: {
+  // Top Floating Stack
+  topFloatingStack: {
     position: 'absolute',
-    top: 10,
+    top: 12,
     left: 12,
     right: 12,
     zIndex: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    gap: 8,
+  },
+  topBar: {
     borderRadius: 18,
-    paddingHorizontal: 15,
-    paddingVertical: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 10,
     borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.08)',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.06,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.22,
     shadowRadius: 14,
-    elevation: 3,
+    elevation: 5,
+  },
+  topBarIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: 'rgba(59, 130, 246, 0.25)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   topBarLeft: {
     flex: 1,
   },
   routePill: {
-    fontSize: 8.5,
+    fontSize: 9.5,
     fontWeight: '800',
-    color: '#71717a',
-    letterSpacing: 0.7,
+    color: '#93c5fd',
+    letterSpacing: 0.6,
   },
   routeStatsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    marginTop: 2,
+    marginTop: 1,
   },
   routeEtaText: {
-    fontSize: 14.5,
+    fontSize: 15,
     fontWeight: '800',
-    color: '#09090b',
+    color: '#ffffff',
     letterSpacing: -0.3,
   },
   routeDot: {
     fontSize: 12,
-    color: '#a1a1aa',
+    color: '#93c5fd',
   },
   routeDistanceText: {
     fontSize: 12.5,
-    color: '#71717a',
-    fontWeight: '500',
+    color: '#cbd5e1',
+    fontWeight: '600',
   },
   recenterBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#f4f4f5',
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  mapToolbarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  mapToolChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.12,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  mapToolChipText: {
+    fontSize: 11,
+    fontWeight: '800',
   },
 
   // Loading
@@ -751,38 +978,33 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: '#ffffff',
   },
   loadingText: {
-    fontSize: 12,
-    color: '#71717a',
-    fontWeight: '500',
+    fontSize: 12.5,
+    fontWeight: '600',
   },
 
-  // Luxury Bottom Sheet
+  // Bottom Sheet
   bottomSheet: {
     position: 'absolute',
     bottom: 12,
     left: 12,
     right: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.96)',
     borderRadius: 22,
     paddingHorizontal: 16,
     paddingTop: 8,
     paddingBottom: 15,
     borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.08)',
-    shadowColor: '#000',
+    shadowColor: '#0f172a',
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.08,
+    shadowOpacity: 0.12,
     shadowRadius: 20,
-    elevation: 4,
+    elevation: 6,
   },
   sheetHandle: {
-    width: 34,
+    width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#e4e4e7',
     alignSelf: 'center',
     marginBottom: 10,
   },
@@ -790,119 +1012,115 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 10,
   },
   sheetHeaderLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 9,
+    gap: 10,
+    flex: 1,
   },
   stopBadge: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: '#09090b',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
   },
   stopBadgeText: {
     fontSize: 12,
     fontWeight: '800',
-    color: '#ffffff',
   },
   stopSubtitle: {
-    fontSize: 8.5,
+    fontSize: 9.5,
     fontWeight: '800',
-    color: '#71717a',
-    letterSpacing: 0.6,
+    letterSpacing: 0.5,
   },
   barcodeText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: '#09090b',
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    fontSize: 14,
+    fontWeight: '800',
+    letterSpacing: -0.2,
     marginTop: 1,
   },
   stepperWrap: {
     flexDirection: 'row',
-    gap: 4,
+    gap: 6,
   },
   stepperBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-    backgroundColor: '#f4f4f5',
+    width: 32,
+    height: 32,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
-
   recipientSection: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    padding: 11,
+    borderRadius: 13,
+    borderWidth: 1,
     marginBottom: 12,
+  },
+  recipientPinCol: {
+    marginTop: 2,
+  },
+  dropPinIcon: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   recipientName: {
     fontSize: 15.5,
-    fontWeight: '700',
-    color: '#09090b',
-    letterSpacing: -0.2,
+    fontWeight: '800',
+    letterSpacing: -0.3,
     marginBottom: 2,
   },
   recipientAddress: {
-    fontSize: 12,
-    color: '#71717a',
-    lineHeight: 16,
-    fontWeight: '400',
+    fontSize: 12.5,
+    lineHeight: 17,
+    fontWeight: '500',
   },
-
   actionRow: {
     flexDirection: 'row',
-    alignItems: 'center',
     gap: 8,
+    alignItems: 'center',
   },
   callIconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 11,
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#e4e4e7',
+    width: 42,
+    height: 42,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 1,
   },
   navBtn: {
     flex: 1,
-    height: 40,
-    borderRadius: 11,
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#e4e4e7',
+    height: 42,
+    borderRadius: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
+    borderWidth: 1,
   },
   navBtnText: {
     fontSize: 12.5,
-    fontWeight: '600',
-    color: '#09090b',
+    fontWeight: '700',
   },
   deliverBtn: {
-    flex: 1.2,
-    height: 40,
-    borderRadius: 11,
-    backgroundColor: '#09090b',
+    flex: 1.3,
+    height: 42,
+    borderRadius: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
-    elevation: 2,
   },
   deliverBtnText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '800',
   },
 });
