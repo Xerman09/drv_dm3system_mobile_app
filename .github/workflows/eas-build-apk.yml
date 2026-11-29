@@ -1,12 +1,6 @@
 name: Build Android APK (EAS)
 
 on:
-  push:
-    branches:
-      - main
-    paths-ignore:
-      - '**.md'
-      - 'portfolio_assets/**'
   workflow_dispatch:
     inputs:
       profile:
@@ -42,7 +36,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: Setup Expo and EAS
@@ -52,7 +46,7 @@ jobs:
           token: ${{ secrets.EXPO_TOKEN }}
 
       - name: Install dependencies
-        run: npm ci
+        run: npm install --legacy-peer-deps
 
       - name: Build Android APK with EAS
         run: eas build --platform android --profile ${{ inputs.profile || 'preview' }} --non-interactive
