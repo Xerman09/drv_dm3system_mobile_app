@@ -1,0 +1,94 @@
+name: Build Standalone Android APK (Gradle)
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - '**.md'
+      - 'portfolio_assets/**'
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: 'Publish APK to GitHub Releases'
+        required: false
+        default: 'true'
+        type: choice
+        options:
+          - 'true'
+          - 'false'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gradle-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    name: Compile Release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Gradle Cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install npm dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Generate Native Android Project (Expo Prebuild)
+        run: npx expo prebuild --platform android --clean --no-install
+
+      - name: Build Release APK with Gradle
+        working-directory: ./android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Rename APK with Version
+        id: meta
+        run: |
+          VERSION=$(node -p "require('./app.json').expo.version")
+          APK_NAME="drv-delivery-v${VERSION}-release.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "${APK_NAME}"
+          echo "version=${VERSION}" >> $GITHUB_OUTPUT
+          echo "apk_name=${APK_NAME}" >> $GITHUB_OUTPUT
+
+      - name: Upload APK Workflow Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: drv-delivery-apk-v${{ steps.meta.outputs.version }}
+          path: ${{ steps.meta.outputs.apk_name }}
+          retention-days: 30
+
+      - name: Publish APK to GitHub Release
+        if: github.event_name != 'pull_request' && inputs.create_release != 'false'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.meta.outputs.version }}-b${{ github.run_number }}
+          name: DRV Delivery v${{ steps.meta.outputs.version }} (Build #${{ github.run_number }})
+          body: |
+            Automated standalone Android Release `.apk` build for **DRV Express Delivery**.
+            - Commit: `${{ github.sha }}`
+            - Download `${{ steps.meta.outputs.apk_name }}` below to install on any Android device.
+          files: ${{ steps.meta.outputs.apk_name }}
+          make_latest: true
