@@ -4,6 +4,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -30,7 +31,9 @@ const TABS = [
  * MainBottomTabs renders a Philippine Rider Super-App dock with an elevated Dark Blue Scan button in the center.
  */
 function MainTabs() {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const bottomInset = Math.max(insets.bottom, 6);
 
   return (
     <Tab.Navigator
@@ -44,12 +47,14 @@ function MainTabs() {
           tabBarStyle: [
             styles.tabBar,
             {
+              height: 62 + bottomInset,
+              paddingBottom: bottomInset,
               backgroundColor: colors.tabBar,
               borderTopColor: colors.tabBarBorder,
             },
           ],
           tabBarLabelStyle: styles.tabLabel,
-          safeAreaInsets: { bottom: 8 },
+          safeAreaInsets: { bottom: 0 },
           tabBarIcon: ({ focused }) => {
             if (tab.isCenter) {
               return (
@@ -140,8 +145,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
   },
   tabBar: {
-    height: Platform.OS === 'ios' ? 86 : 66,
     borderTopWidth: 1,
+    overflow: 'visible',
     elevation: 10,
     shadowColor: '#0f172a',
     shadowOffset: { width: 0, height: -3 },
