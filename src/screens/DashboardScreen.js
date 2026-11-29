@@ -11,6 +11,7 @@ import {
   Alert,
   Linking,
   Animated,
+  useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -32,6 +33,8 @@ import GroupArrangementModal from '../components/GroupArrangementModal';
  */
 export default function DashboardScreen({ navigation }) {
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isCompact = width < 380;
   const { user } = useAuth();
   const { colors, isDark } = useTheme();
   const { currentTier, streak } = useGamification();
@@ -538,7 +541,7 @@ export default function DashboardScreen({ navigation }) {
             >
               <Ionicons name={currentTier.badgeIcon} size={12} color={currentTier.color} />
               <Text style={styles.proPillText}>Lv.{currentTier.level}</Text>
-              {streak > 0 && (
+              {streak > 0 && !isCompact && (
                 <>
                   <View style={styles.proPillDivider} />
                   <Ionicons name="flame" size={11} color="#f97316" />
@@ -932,8 +935,9 @@ const styles = StyleSheet.create({
   riderProfileGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 11,
+    gap: 10,
     flex: 1,
+    minWidth: 0,
   },
   avatarCircle: {
     width: 42,
