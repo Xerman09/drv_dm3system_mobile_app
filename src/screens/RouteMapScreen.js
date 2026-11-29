@@ -370,8 +370,11 @@ export default function RouteMapScreen({ navigation, route }) {
       selected: String(d.barcode) === String(selectedStop?.barcode),
     }));
 
-    const stopsJson = JSON.stringify(stopsList);
-    const riderJson = JSON.stringify(riderLocation || null);
+    const safeJsonForScript = (val) =>
+      JSON.stringify(val).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
+
+    const stopsJson = safeJsonForScript(stopsList);
+    const riderJson = safeJsonForScript(riderLocation || null);
     const pinColor = colors.primary || '#1e40af';
 
     return `<!DOCTYPE html>
@@ -479,6 +482,12 @@ export default function RouteMapScreen({ navigation, route }) {
   <div id="loader" class="route-loader">Calculating arranged route…</div>
 
   <script>
+    function escapeHtml(str) {
+      return String(str == null ? '' : str).replace(/[&<>"']/g, function(ch) {
+        return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch];
+      });
+    }
+
     function postMessageToApp(obj) {
       const msg = JSON.stringify(obj);
       if (window.ReactNativeWebView) {
@@ -527,9 +536,9 @@ export default function RouteMapScreen({ navigation, route }) {
 
       marker.bindPopup(
         '<div class="popup-box">' +
-          '<div class="popup-barcode">WB-' + s.barcode + ' · Stop #' + s.seq + '</div>' +
-          '<div class="popup-name">' + s.name + '</div>' +
-          '<div class="popup-addr">' + s.address + '</div>' +
+          '<div class="popup-barcode">WB-' + escapeHtml(s.barcode) + ' · Stop #' + escapeHtml(s.seq) + '</div>' +
+          '<div class="popup-name">' + escapeHtml(s.name) + '</div>' +
+          '<div class="popup-addr">' + escapeHtml(s.address) + '</div>' +
         '</div>'
       );
 
