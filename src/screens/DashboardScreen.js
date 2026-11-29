@@ -1268,6 +1268,9 @@ const styles = StyleSheet.create({
     paddingTop: 4,
     paddingBottom: 100,
     gap: 12,
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
   },
   center: {
     flex: 1,

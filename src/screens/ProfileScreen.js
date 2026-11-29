@@ -604,6 +604,9 @@ const styles = StyleSheet.create({
   },
   bodyPadding: {
     paddingHorizontal: 16,
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
   },
   floatingFirstSection: {
     marginTop: -22,

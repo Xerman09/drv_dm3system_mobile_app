@@ -9,6 +9,7 @@ import {
   RefreshControl,
   ActivityIndicator,
   Alert,
+  useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -38,6 +39,9 @@ const STATUS_FILTERS = [
  */
 export default function HistoryScreen({ navigation }) {
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isTablet = width >= 720;
+  const kpiMinWidth = isTablet ? '22%' : '46%';
   const { user } = useAuth();
   const { colors, isDark } = useTheme();
 
@@ -200,11 +204,11 @@ export default function HistoryScreen({ navigation }) {
         </View>
       </View>
 
-      {/* Floating 2x2 KPI Summary Grid */}
-      <View style={styles.kpiSectionOuter}>
+      {/* Floating 2x2 / 4x1 Responsive KPI Summary Grid */}
+      <View style={[styles.kpiSectionOuter, styles.tabletContainer]}>
         <View style={styles.kpiGrid}>
           {/* Total Deliveries */}
-          <View style={[styles.kpiCard, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
+          <View style={[styles.kpiCard, { minWidth: kpiMinWidth, backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
             <View style={[styles.kpiIconWrap, { backgroundColor: colors.tint }]}>
               <Ionicons name="receipt-outline" size={16} color={colors.primary} />
             </View>
@@ -213,7 +217,7 @@ export default function HistoryScreen({ navigation }) {
           </View>
 
           {/* Delivered & Completion */}
-          <View style={[styles.kpiCard, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
+          <View style={[styles.kpiCard, { minWidth: kpiMinWidth, backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
             <View style={[styles.kpiIconWrap, { backgroundColor: isDark ? 'rgba(34,197,94,0.16)' : '#dcfce7' }]}>
               <Ionicons name="checkmark-done" size={16} color="#22c55e" />
             </View>
@@ -227,7 +231,7 @@ export default function HistoryScreen({ navigation }) {
           </View>
 
           {/* Active / In Transit */}
-          <View style={[styles.kpiCard, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
+          <View style={[styles.kpiCard, { minWidth: kpiMinWidth, backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
             <View style={[styles.kpiIconWrap, { backgroundColor: isDark ? 'rgba(59,130,246,0.16)' : '#dbeafe' }]}>
               <Ionicons name="bicycle-outline" size={16} color="#3b82f6" />
             </View>
@@ -236,7 +240,7 @@ export default function HistoryScreen({ navigation }) {
           </View>
 
           {/* POD Secured */}
-          <View style={[styles.kpiCard, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
+          <View style={[styles.kpiCard, { minWidth: kpiMinWidth, backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
             <View style={[styles.kpiIconWrap, { backgroundColor: isDark ? 'rgba(245,158,11,0.16)' : '#fef3c7' }]}>
               <Ionicons name="shield-checkmark-outline" size={16} color="#d97706" />
             </View>
@@ -246,7 +250,7 @@ export default function HistoryScreen({ navigation }) {
         </View>
       </View>
 
-      <View style={styles.controlsWrap}>
+      <View style={[styles.controlsWrap, styles.tabletContainer]}>
         {/* Timeframe Filter Pills */}
         <View style={styles.filterSection}>
           <FlatList
@@ -722,7 +726,15 @@ const styles = StyleSheet.create({
   },
 
   // History Card
+  tabletContainer: {
+    width: '100%',
+    maxWidth: 760,
+    alignSelf: 'center',
+  },
   historyCard: {
+    width: '100%',
+    maxWidth: 728,
+    alignSelf: 'center',
     marginHorizontal: 16,
     borderRadius: 16,
     borderWidth: 1,

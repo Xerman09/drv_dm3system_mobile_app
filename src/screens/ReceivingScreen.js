@@ -592,6 +592,9 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingBottom: 48,
     gap: 14,
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
   },
 
   // Card
