@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { AppState, Linking } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import appConfig from '../../app.json';
+import { getServerUrl, DEFAULT_SERVER_URL } from '../config/api';
 
 const GITHUB_OWNER = 'Xerman09';
 const GITHUB_REPO = 'drv_dm3system_mobile_app';
@@ -75,7 +76,40 @@ async function fetchLatestReleaseInfo() {
   const timeoutId = setTimeout(() => controller.abort(), 12000);
 
   try {
-    // 1. Primary source: GitHub Releases API
+    // 0. Primary DRV Server Endpoint (supports private GitHub repos & hosted APKs cleanly)
+    try {
+      const base = (getServerUrl() || DEFAULT_SERVER_URL).replace(/\/+$/, '');
+      const apkEndpoint =
+        base.includes('localhost') && !base.includes('/drv/drv')
+          ? `${base}/drv/download_apk.php`
+          : `${base}/download_apk.php`;
+
+      const drvRes = await fetch(`${apkEndpoint}?info=1`, {
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
+      });
+
+      if (drvRes.ok) {
+        const info = await drvRes.json();
+        if (info && info.status === 'success' && info.version) {
+          return {
+            version: String(info.version).replace(/^v/i, '').trim() || CURRENT_VERSION,
+            versionCode: info.versionCode ? Number(info.versionCode) : null,
+            title: info.title || `DRV Delivery v${info.version}`,
+            notes: (info.notes || '').trim(),
+            downloadUrl: info.downloadUrl || apkEndpoint,
+            releaseUrl: info.downloadUrl || apkEndpoint,
+            publishedAt: info.publishedAt || null,
+            isDirectApk: Boolean(info.available),
+            source: 'drv-server',
+          };
+        }
+      }
+    } catch {
+      // Fall through to GitHub Releases check if server has not deployed download_apk.php yet
+    }
+
+    // 1. Secondary source: GitHub Releases API
     const releaseRes = await fetch(GITHUB_RELEASES_API, {
       headers: { Accept: 'application/vnd.github+json' },
       signal: controller.signal,
