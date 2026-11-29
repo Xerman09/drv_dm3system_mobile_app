@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useGamification } from '../context/GamificationContext';
@@ -23,6 +24,7 @@ import RiderProModal from '../components/RiderProModal';
  * Rider Pro Progression Card, Theme Swatches (defaulting to Dark Blue), and System Settings.
  */
 export default function ProfileScreen({ navigation }) {
+  const insets = useSafeAreaInsets();
   const { user, logout } = useAuth();
   const { colors, accentId, setAccent, toggleMode, isDark, presets } = useTheme();
   const {
@@ -110,8 +112,16 @@ export default function ProfileScreen({ navigation }) {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Dark Blue Philippine Super-App Rider Hero Banner */}
-        <View style={[styles.heroBanner, { backgroundColor: colors.primaryBanner }]}>
+        {/* Dark Blue Super-App Rider Hero Banner */}
+        <View
+          style={[
+            styles.heroBanner,
+            {
+              backgroundColor: colors.primaryBanner,
+              paddingTop: Math.max(insets.top, 0) + 16,
+            },
+          ]}
+        >
           <View style={styles.heroNavRow}>
             <Text style={styles.heroNavEyebrow}>PARTNER RIDER PROFILE</Text>
             <View style={styles.verifiedChip}>

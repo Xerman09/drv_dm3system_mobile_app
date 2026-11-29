@@ -11,6 +11,7 @@ import {
   Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { apiRequest } from '../config/api';
@@ -36,6 +37,7 @@ const STATUS_FILTERS = [
  * featuring a Dark Blue summary banner, floating 4-metric KPI strip, timeframe chips, and waybill cards.
  */
 export default function HistoryScreen({ navigation }) {
+  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { colors, isDark } = useTheme();
 
@@ -169,7 +171,15 @@ export default function HistoryScreen({ navigation }) {
   const renderHeader = () => (
     <View style={styles.headerContainer}>
       {/* Dark Blue Super-App Top Banner */}
-      <View style={[styles.topBanner, { backgroundColor: colors.primaryBanner }]}>
+      <View
+        style={[
+          styles.topBanner,
+          {
+            backgroundColor: colors.primaryBanner,
+            paddingTop: Math.max(insets.top, 0) + 16,
+          },
+        ]}
+      >
         <View style={styles.titleRow}>
           <View style={styles.titleInfo}>
             <Text style={styles.bannerEyebrow}>RIDER DISPATCH RECORDS</Text>

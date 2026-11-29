@@ -12,6 +12,7 @@ import {
 import { WebView } from 'react-native-webview';
 import * as Location from 'expo-location';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -103,6 +104,7 @@ async function geocodeAddress(candidates, cache) {
  * - Launches either single-stop directions OR full multi-stop Google Maps route (`&waypoints=...`)
  */
 export default function RouteMapScreen({ navigation, route }) {
+  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { colors, isDark } = useTheme();
   const {
@@ -626,7 +628,7 @@ export default function RouteMapScreen({ navigation, route }) {
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       {/* Top Floating Dark Blue Super-App Telemetry & Group Arrangement Controls */}
-      <View style={styles.topFloatingStack}>
+      <View style={[styles.topFloatingStack, { top: Math.max(insets.top, 0) + 10 }]}>
         <View
           style={[
             styles.topBar,

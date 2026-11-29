@@ -13,6 +13,7 @@ import {
   Animated,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useGamification } from '../context/GamificationContext';
@@ -30,6 +31,7 @@ import GroupArrangementModal from '../components/GroupArrangementModal';
  * - Waybill Cards sorted by the rider's arranged sequence (#01, #02, #03...) with inline ↑ ↓ reorder controls
  */
 export default function DashboardScreen({ navigation }) {
+  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { colors, isDark } = useTheme();
   const { currentTier, streak } = useGamification();
@@ -456,7 +458,15 @@ export default function DashboardScreen({ navigation }) {
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       {/* Deep Dark Blue Philippine Super-App Header Banner */}
-      <View style={[styles.topBanner, { backgroundColor: colors.primaryBanner }]}>
+      <View
+        style={[
+          styles.topBanner,
+          {
+            backgroundColor: colors.primaryBanner,
+            paddingTop: Math.max(insets.top, 0) + 14,
+          },
+        ]}
+      >
         <View style={styles.topBannerRow}>
           {/* Rider Avatar & Greeting */}
           <TouchableOpacity

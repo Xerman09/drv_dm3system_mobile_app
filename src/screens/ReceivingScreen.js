@@ -13,6 +13,7 @@ import {
 import { WebView } from 'react-native-webview';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useGamification } from '../context/GamificationContext';
@@ -24,6 +25,7 @@ import { apiRequest } from '../config/api';
  * with a Dark Blue header, waybill summary card, and theme-aware Photo + Signature verification steps.
  */
 export default function ReceivingScreen({ navigation, route }) {
+  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { colors, isDark } = useTheme();
   const { recordDelivery } = useGamification();
@@ -217,7 +219,15 @@ export default function ReceivingScreen({ navigation, route }) {
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       {/* Dark Blue Super-App Top Header */}
-      <View style={[styles.topBanner, { backgroundColor: colors.primaryBanner }]}>
+      <View
+        style={[
+          styles.topBanner,
+          {
+            backgroundColor: colors.primaryBanner,
+            paddingTop: Math.max(insets.top, 0) + 14,
+          },
+        ]}
+      >
         <TouchableOpacity
           style={styles.backBtn}
           onPress={() => navigation.goBack()}
