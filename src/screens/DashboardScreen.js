@@ -171,7 +171,7 @@ export default function DashboardScreen({ navigation }) {
     const phone = item.phone || item.contact_number;
     const { street, locality } = splitAddress(item.full_address || item.address);
     const recipientTitle = formatRecipient(item.patient_name, item.barcode);
-    const cleanRoute = (!item.route || /^[*\s_.-]+$/.test(item.route)) ? 'EXPRESS DISPATCH' : item.route;
+    const cleanRoute = (!item.route || /^[*\s_.-]+$/.test(item.route)) ? 'Express' : item.route;
     const isPriority = cleanRoute.toLowerCase().includes('priority');
     const stopIndex = String(index + 1).padStart(2, '0');
     const hubName = user?.business_name || 'DM3 Logistics Hub';
@@ -212,41 +212,6 @@ export default function DashboardScreen({ navigation }) {
                 WB-{item.barcode || '—'}
               </Text>
             </View>
-
-            {isInGroup ? (
-              <View style={[styles.groupMemberBadge, { backgroundColor: colors.tint }]}>
-                <Ionicons name="git-branch" size={10} color={colors.primary} />
-                <Text style={[styles.groupMemberText, { color: colors.primary }]} numberOfLines={1}>
-                  GROUP
-                </Text>
-              </View>
-            ) : (
-              <View
-                style={[
-                  styles.serviceTag,
-                  {
-                    backgroundColor: isPriority
-                      ? isDark ? 'rgba(245, 158, 11, 0.16)' : '#fef3c7'
-                      : colors.tint,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name={isPriority ? 'flash' : 'cube-outline'}
-                  size={11}
-                  color={isPriority ? '#d97706' : colors.primary}
-                />
-                <Text
-                  style={[
-                    styles.serviceTagText,
-                    { color: isPriority ? '#d97706' : colors.primary },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {cleanRoute}
-                </Text>
-              </View>
-            )}
           </View>
 
           <View style={styles.topRightActions}>
@@ -262,6 +227,7 @@ export default function DashboardScreen({ navigation }) {
                   disabled={index === 0}
                   onPress={() => moveStopInArrangement(bcStr, 'up', filteredBarcodes)}
                   activeOpacity={0.7}
+                  hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
                   accessibilityLabel="Move stop earlier in sequence"
                 >
                   <Ionicons name="chevron-up" size={13} color={colors.text} />
@@ -275,6 +241,7 @@ export default function DashboardScreen({ navigation }) {
                   disabled={index === filtered.length - 1}
                   onPress={() => moveStopInArrangement(bcStr, 'down', filteredBarcodes)}
                   activeOpacity={0.7}
+                  hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
                   accessibilityLabel="Move stop later in sequence"
                 >
                   <Ionicons name="chevron-down" size={13} color={colors.text} />
@@ -319,9 +286,45 @@ export default function DashboardScreen({ navigation }) {
               <View style={[styles.timelineConnector, { backgroundColor: colors.border }]} />
             </View>
             <View style={styles.timelineStopContent}>
-              <Text style={[styles.timelineMicroLabel, { color: colors.muted }]}>
-                PICKUP · DISPATCH HUB
-              </Text>
+              <View style={styles.timelineHeaderInline}>
+                <Text style={[styles.timelineMicroLabel, { color: colors.muted, marginBottom: 0 }]}>
+                  PICKUP · DISPATCH HUB
+                </Text>
+                {isInGroup ? (
+                  <View style={[styles.groupMemberBadge, { backgroundColor: colors.tint }]}>
+                    <Ionicons name="git-branch" size={10} color={colors.primary} />
+                    <Text style={[styles.groupMemberText, { color: colors.primary }]} numberOfLines={1}>
+                      GROUP
+                    </Text>
+                  </View>
+                ) : (
+                  <View
+                    style={[
+                      styles.serviceTag,
+                      {
+                        backgroundColor: isPriority
+                          ? isDark ? 'rgba(245, 158, 11, 0.16)' : '#fef3c7'
+                          : colors.tint,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name={isPriority ? 'flash' : 'cube-outline'}
+                      size={10}
+                      color={isPriority ? '#d97706' : colors.primary}
+                    />
+                    <Text
+                      style={[
+                        styles.serviceTagText,
+                        { color: isPriority ? '#d97706' : colors.primary },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {cleanRoute}
+                    </Text>
+                  </View>
+                )}
+              </View>
               <Text style={[styles.hubTitleText, { color: colors.subtext }]} numberOfLines={1}>
                 {hubName}
               </Text>
@@ -1429,6 +1432,13 @@ const styles = StyleSheet.create({
   timelineStopContent: {
     flex: 1,
     paddingBottom: 10,
+  },
+  timelineHeaderInline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 2,
   },
   timelineMicroLabel: {
     fontSize: 9.5,
