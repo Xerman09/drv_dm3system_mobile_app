@@ -11,3 +11,5 @@ This file mirrors and links to the workspace's primary living feature log at `..
   - Documented in `AGENTS.md` to ensure every completed change is committed automatically with clean, granular Conventional Commits.
 - **v1.1.0 — Standalone Gradle APK & GitHub Release Pipeline**:
   - Linked EAS project ID (`c3d8eaaa-cf6b-4b66-bb44-10fc672c5dd6`) and added `.github/workflows/build-apk-gradle.yml` to compile standalone Android `.apk` releases directly on GitHub Actions without EAS monthly quota limits.
+- **Website APK Installer & DRV Update Endpoint Integration**:
+  - Updated `src/context/UpdateContext.js` to check `/download_apk.php?info=1` on the DRV server first before GitHub Releases, ensuring seamless OTA update prompts even when the GitHub repo is private.
