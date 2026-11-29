@@ -42,7 +42,7 @@ function MainAppShell() {
 
   const content = (
     <SafeAreaProvider style={{ flex: 1, width: '100%', height: '100%' }}>
-      <StatusBar style={isDark ? "light" : "dark"} />
+      <StatusBar style="light" backgroundColor={colors.primaryBanner} />
       <AppNavigator />
       <CelebrationModal />
       <UpdateModal />
@@ -53,17 +53,17 @@ function MainAppShell() {
     return (
       <View style={styles.webShell}>
         <View style={[styles.phoneFrame, { backgroundColor: colors.background, borderColor: isDark ? '#27272a' : '#1e293b' }]}>
-          {/* Hardware Top Bezel & Status Bar */}
-          <View style={[styles.statusBar, { backgroundColor: colors.surface }]}>
-            <Text style={[styles.statusTime, { color: colors.text }]}>9:41</Text>
+          {/* Hardware Top Bezel & Status Bar (harmonized with Dark Blue header) */}
+          <View style={[styles.statusBar, { backgroundColor: colors.primaryBanner }]}>
+            <Text style={[styles.statusTime, { color: '#ffffff' }]}>9:41</Text>
             <View style={styles.dynamicIsland}>
               <View style={styles.cameraLens} />
             </View>
             <View style={styles.statusIcons}>
-              <Ionicons name="cellular" size={13} color={colors.text} />
-              <Ionicons name="wifi" size={13} color={colors.text} />
-              <View style={[styles.batteryPill, { borderColor: colors.text }]}>
-                <View style={[styles.batteryFill, { backgroundColor: colors.text }]} />
+              <Ionicons name="cellular" size={13} color="#ffffff" />
+              <Ionicons name="wifi" size={13} color="#ffffff" />
+              <View style={[styles.batteryPill, { borderColor: '#ffffff' }]}>
+                <View style={[styles.batteryFill, { backgroundColor: '#ffffff' }]} />
               </View>
             </View>
           </View>
