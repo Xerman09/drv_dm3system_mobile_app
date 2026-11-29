@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, Platform } from 'react-native';
+import { View, Text, StyleSheet, Platform, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,6 +15,8 @@ import { GroupRouteProvider } from './src/context/GroupRouteContext';
 
 function MainAppShell() {
   const { colors, isDark } = useTheme();
+  const { width, height } = useWindowDimensions();
+  const useDesktopPhoneFrame = Platform.OS === 'web' && width >= 640 && height >= 660;
 
   React.useEffect(() => {
     if (Platform.OS === 'web' && typeof document !== 'undefined') {
@@ -47,7 +49,7 @@ function MainAppShell() {
     </SafeAreaProvider>
   );
 
-  if (Platform.OS === 'web') {
+  if (useDesktopPhoneFrame) {
     return (
       <View style={styles.webShell}>
         <View style={[styles.phoneFrame, { backgroundColor: colors.background, borderColor: isDark ? '#27272a' : '#1e293b' }]}>
@@ -80,7 +82,11 @@ function MainAppShell() {
     );
   }
 
-  return content;
+  return (
+    <View style={[styles.fullBleedShell, { backgroundColor: colors.background }]}>
+      {content}
+    </View>
+  );
 }
 
 function RiderGroupShell() {
@@ -108,6 +114,11 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
+  fullBleedShell: {
+    flex: 1,
+    width: '100%',
+    height: Platform.OS === 'web' ? '100dvh' : '100%',
+  },
   webShell: {
     flex: 1,
     backgroundColor: '#0c0d12',
