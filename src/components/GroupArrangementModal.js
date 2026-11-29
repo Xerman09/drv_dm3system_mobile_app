@@ -567,8 +567,12 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'rgba(7, 13, 25, 0.65)',
     justifyContent: 'flex-end',
+    alignItems: 'center',
   },
   sheet: {
+    width: '100%',
+    maxWidth: 460,
+    alignSelf: 'center',
     height: '88%',
     borderTopLeftRadius: 26,
     borderTopRightRadius: 26,

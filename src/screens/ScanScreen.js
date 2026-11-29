@@ -590,6 +590,9 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(7, 13, 25, 0.55)',
   },
   modalSheet: {
+    width: '100%',
+    maxWidth: 460,
+    alignSelf: 'center',
     borderTopLeftRadius: 26,
     borderTopRightRadius: 26,
     padding: 24,
@@ -648,8 +651,12 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'rgba(7, 13, 25, 0.6)',
     justifyContent: 'flex-end',
+    alignItems: 'center',
   },
   resultSheet: {
+    width: '100%',
+    maxWidth: 460,
+    alignSelf: 'center',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     padding: 24,
