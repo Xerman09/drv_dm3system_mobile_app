@@ -4,6 +4,7 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
+  ScrollView,
   ActivityIndicator,
   Linking,
   Platform,
@@ -667,7 +668,11 @@ export default function RouteMapScreen({ navigation, route }) {
         </View>
 
         {/* Map Arrangement Action Chips (Matches Website: Auto Nearest | Arrange Stops | Full Google Maps) */}
-        <View style={styles.mapToolbarRow}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.mapToolbarRow}
+        >
           <TouchableOpacity
             style={[
               styles.mapToolChip,
@@ -727,7 +732,7 @@ export default function RouteMapScreen({ navigation, route }) {
               <Text style={[styles.mapToolChipText, { color: colors.text }]}>Full G-Maps</Text>
             </TouchableOpacity>
           )}
-        </View>
+        </ScrollView>
       </View>
 
       {/* Map View */}
@@ -954,6 +959,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    paddingRight: 8,
+    paddingVertical: 2,
   },
   mapToolChip: {
     flexDirection: 'row',
