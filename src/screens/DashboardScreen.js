@@ -353,6 +353,18 @@ export default function DashboardScreen({ navigation }) {
               <Text style={[styles.recipientTitle, { color: colors.text }]} numberOfLines={1}>
                 {recipientTitle}
               </Text>
+              {phone ? (
+                <TouchableOpacity
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2, marginBottom: 2 }}
+                  onPress={() => Linking.openURL(`tel:${phone}`).catch(() => {})}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name="call" size={12} color="#10b981" />
+                  <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#10b981' }} numberOfLines={1}>
+                    {phone}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
               <Text style={[styles.addressStreet, { color: colors.text }]} numberOfLines={1}>
                 {street}
               </Text>

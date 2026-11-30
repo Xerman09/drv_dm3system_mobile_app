@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
   Alert,
   Platform,
+  Linking,
 } from 'react-native';
 import { WebView } from 'react-native-webview';
 import * as ImagePicker from 'expo-image-picker';
@@ -303,6 +304,22 @@ export default function ReceivingScreen({ navigation, route }) {
           <Text style={[styles.infoName, { color: colors.text }]}>
             {delivery?.patient_name || `Consignee #${barcode}`}
           </Text>
+
+          {(delivery?.patient_phone || delivery?.phone || delivery?.patient_details?.phone) ? (
+            <TouchableOpacity
+              style={[styles.infoRow, { marginBottom: 6 }]}
+              onPress={() => {
+                const ph = delivery?.patient_phone || delivery?.phone || delivery?.patient_details?.phone;
+                if (ph) Linking.openURL(`tel:${ph}`).catch(() => {});
+              }}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="call" size={15} color="#10b981" style={{ marginTop: 1 }} />
+              <Text style={[styles.infoVal, { color: '#10b981', fontWeight: '700' }]}>
+                {delivery?.patient_phone || delivery?.phone || delivery?.patient_details?.phone}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
 
           <View style={styles.infoRow}>
             <Ionicons name="location" size={15} color={colors.primary} style={{ marginTop: 1 }} />

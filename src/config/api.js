@@ -11,7 +11,7 @@ let currentBaseUrl = DEFAULT_SERVER_URL;
 export async function initServerUrl() {
   try {
     const saved = await AsyncStorage.getItem(STORAGE_KEY_BASE_URL);
-    if (saved) {
+    if (saved && !saved.includes('localhost') && !saved.includes('127.0.0.1') && !saved.includes('10.0.2.2')) {
       currentBaseUrl = saved.replace(/\/+$/, '');
     } else {
       currentBaseUrl = DEFAULT_SERVER_URL;

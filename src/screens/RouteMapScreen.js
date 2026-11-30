@@ -18,7 +18,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useGroupRoute, computeNearestNeighborOrder } from '../context/GroupRouteContext';
-import { apiRequest } from '../config/api';
+import { apiRequest, DEFAULT_SERVER_URL, getServerUrl } from '../config/api';
 import GroupArrangementModal from '../components/GroupArrangementModal';
 
 const GEO_CACHE_KEY = '@drv_geocode_cache_v3';
@@ -62,6 +62,8 @@ function generateAddressCandidates(address, city, state, zip) {
 }
 
 async function geocodeAddress(candidates, cache) {
+  const base = (getServerUrl() || DEFAULT_SERVER_URL).replace(/\/+$/, '');
+
   for (const query of candidates) {
     if (!query) continue;
     const cleanKey = query.toLowerCase().replace(/[^\w]/g, '');
@@ -73,6 +75,51 @@ async function geocodeAddress(candidates, cache) {
       return PRESET_GEO_CACHE[cleanKey];
     }
 
+    // 1. Primary: DRV Live Server Geocoder Proxy (US Census + Nominatim cached)
+    try {
+      const proxyPath =
+        base.includes('localhost') && !base.includes('/drv/drv')
+          ? `${base}/drv/modules/maps/geocode.php`
+          : `${base}/modules/maps/geocode.php`;
+      const proxyRes = await fetch(`${proxyPath}?q=${encodeURIComponent(query)}&cc=us&limit=1`, {
+        headers: { Accept: 'application/json' },
+      });
+      if (proxyRes.ok) {
+        const proxyData = await proxyRes.json();
+        if (Array.isArray(proxyData) && proxyData.length > 0) {
+          const lat = parseFloat(proxyData[0].lat);
+          const lng = parseFloat(proxyData[0].lon);
+          if (!isNaN(lat) && !isNaN(lng)) {
+            const result = { lat, lng };
+            cache[cleanKey] = result;
+            return result;
+          }
+        }
+      }
+    } catch {
+      // Fallback to direct US Census / Nominatim below
+    }
+
+    // 2. Fallback: Direct US Census Geocoder
+    try {
+      const censusUrl = `https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?format=json&benchmark=Public_AR_Current&address=${encodeURIComponent(query)}`;
+      const cRes = await fetch(censusUrl, { headers: { Accept: 'application/json' } });
+      if (cRes.ok) {
+        const cJson = await cRes.json();
+        const match = cJson?.result?.addressMatches?.[0];
+        if (match?.coordinates?.y != null && match?.coordinates?.x != null) {
+          const lat = parseFloat(match.coordinates.y);
+          const lng = parseFloat(match.coordinates.x);
+          if (!isNaN(lat) && !isNaN(lng)) {
+            const result = { lat, lng };
+            cache[cleanKey] = result;
+            return result;
+          }
+        }
+      }
+    } catch {}
+
+    // 3. Fallback: Direct OpenStreetMap Nominatim
     try {
       const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(query)}&limit=1`;
       const res = await fetch(url, {
@@ -199,6 +246,7 @@ export default function RouteMapScreen({ navigation, route }) {
         ...item,
         lat: geo?.lat ?? (41.579 + idx * 0.05),
         lng: geo?.lng ?? (-87.921 + idx * 0.05),
+        hasRealCoords: !!geo?.hasRealCoords,
       };
     });
   }, [rawDeliveries, geocodedMap, getArrangedDeliveries]);
@@ -289,19 +337,32 @@ export default function RouteMapScreen({ navigation, route }) {
       return;
     }
 
-    const coords = orderedStops.map(p => `${p.lat},${p.lng}`);
-    let origin;
-    let destination;
-    let waypoints;
+    const targets = [];
+    for (const p of orderedStops) {
+      const addr = p.full_address || [p.address, p.city, p.state, p.zip].filter(Boolean).join(', ');
+      const val = p.hasRealCoords ? `${p.lat},${p.lng}` : (addr || `${p.lat},${p.lng}`);
+      if (!val) continue;
+      if (targets.length === 0 || targets[targets.length - 1] !== val) {
+        targets.push(val);
+      }
+    }
+
+    if (!targets.length) return;
+
+    let origin = '';
+    let destination = '';
+    let waypoints = [];
 
     if (riderLocation) {
       origin = `${riderLocation.lat},${riderLocation.lng}`;
-      destination = coords[coords.length - 1];
-      waypoints = coords.slice(0, -1);
+      destination = targets[targets.length - 1];
+      waypoints = targets.slice(0, -1);
+    } else if (targets.length === 1) {
+      destination = targets[0];
     } else {
-      origin = coords[0];
-      destination = coords[coords.length - 1];
-      waypoints = coords.slice(1, -1);
+      origin = targets[0];
+      destination = targets[targets.length - 1];
+      waypoints = targets.slice(1, -1);
     }
 
     const MAX_WAYPOINTS = 23;
@@ -311,7 +372,7 @@ export default function RouteMapScreen({ navigation, route }) {
 
     const url =
       `https://www.google.com/maps/dir/?api=1` +
-      `&origin=${encodeURIComponent(origin)}` +
+      (origin ? `&origin=${encodeURIComponent(origin)}` : '') +
       `&destination=${encodeURIComponent(destination)}` +
       `&travelmode=driving` +
       (waypoints.length ? `&waypoints=${encodeURIComponent(waypoints.join('|'))}` : '');
@@ -821,6 +882,18 @@ export default function RouteMapScreen({ navigation, route }) {
               <Text style={[styles.recipientName, { color: colors.text }]} numberOfLines={1}>
                 {displayName}
               </Text>
+              {phone ? (
+                <TouchableOpacity
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 3 }}
+                  onPress={() => Linking.openURL(`tel:${phone}`).catch(() => {})}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name="call" size={12} color="#10b981" />
+                  <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#10b981' }} numberOfLines={1}>
+                    {phone}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
               <Text style={[styles.recipientAddress, { color: colors.subtext }]} numberOfLines={2}>
                 {selectedStop.full_address || selectedStop.address || 'Address pending'}
               </Text>

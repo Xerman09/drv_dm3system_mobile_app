@@ -25,7 +25,7 @@ import RiderProModal from '../components/RiderProModal';
  */
 export default function ProfileScreen({ navigation }) {
   const insets = useSafeAreaInsets();
-  const { user, logout } = useAuth();
+  const { user, logout, serverUrl: activeServerUrl } = useAuth();
   const { colors, accentId, setAccent, toggleMode, isDark, presets } = useTheme();
   const {
     currentTier,
@@ -91,7 +91,7 @@ export default function ProfileScreen({ navigation }) {
     }
   }
 
-  const serverUrl = 'https://drv.dm3system.com';
+  const serverUrl = activeServerUrl || 'https://drv.dm3system.com';
 
   const INFO_ROWS = [
     { icon: 'id-card-outline',          label: 'Partner Rider ID', value: `RDR-${String(user?.id || '62').padStart(4, '0')}` },
